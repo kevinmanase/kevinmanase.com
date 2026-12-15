@@ -38,7 +38,11 @@ so i asked that too. same request.
 | which title wins? | successful login attempts, 0.92 |
 | could a missing detail change the answer? | 0.79 |
 
-both can be true. my first cutoff for ambiguity was 0.80. the bad hint got through.
+both can be true.
+
+so whose mistake was it?
+
+Jev flagged the ambiguity at 0.79. i'm the one who set the cutoff at 0.80. the bad hint got through.
 
 i'd ask a six-word follow-up.
 
@@ -105,6 +109,8 @@ console.log(await lookup("When should records of failed sign-ins be purged?"))
 
 i got `null` for the first question. the second found the retention policy for unsuccessful logins. “purged” and “retain” got me to the same decision.
 
+try one more thing. delete `failed` from the second question. what should happen now? make a prediction, run it, then put `successful` in its place and run it again.
+
 the scores above came from the larger experiment. change the options and the scores can move. the cutoffs are choices i made for this workload. test yours.
 
 ## the other mistake was sending everything
@@ -154,3 +160,11 @@ it picked the deadline for a new incident. we had a separate deadline for a reop
 this is why i keep the old decision as a suggestion. the agent can show it to you. the question stays open.
 
 if one word could change the answer, i'd like the agent to ask me for that word.
+
+Jev was on `1.13.0` when we got 17 wrong hints. it was still on `1.13.0` when we got two.
+
+we got better at using it.
+
+that's the part of tool mastery you only get by doing. i can give you my cutoff. i can't tell you which question in your library will break it.
+
+pick one. go find out.
