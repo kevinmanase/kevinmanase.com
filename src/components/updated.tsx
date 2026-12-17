@@ -1,6 +1,6 @@
 "use client";
 
-import { format } from "date-fns";
+import { format, parseISO } from "date-fns";
 
 interface UpdatedProps {
   date: string;
@@ -8,7 +8,7 @@ interface UpdatedProps {
 }
 
 export function Updated({ date, children }: UpdatedProps) {
-  const formattedDate = format(new Date(date), "MMM d, yyyy");
+  const formattedDate = format(parseISO(date), "MMM d, yyyy");
 
   return (
     <div className="my-6 pl-4 border-l-2 border-amber-400 dark:border-amber-500">

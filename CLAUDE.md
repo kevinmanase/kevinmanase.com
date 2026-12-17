@@ -13,34 +13,29 @@ Personal blog for Kevin Manase. Engineering thoughts, notes-to-self published pu
 
 ## Writing Style
 
-These are notes. Raw thinking published publicly.
+Write for a curious reader who missed the conversation that led to the post.
+Before drafting, write down the one idea worth remembering and the experience that led to it.
+Use those to choose what belongs in the story.
 
-### Voice
-- Short sentences. Fragments ok.
-- State things. Don't hedge.
-- Ellipses for trailing thoughts.. casual pauses..
-- Lowercase is fine (experimental)
-- "right?" and "you know?" sparingly, keeps it human
+### Tell the story
+- Choose a title that tells readers what they’ll learn or gives them a specific question worth answering. Read it alongside the other titles on the homepage.
+- Make the larger point clear early. What could a reader take away even if they never use this tool?
+- Give the reader a concrete situation, what Kevin wanted, and what was at stake. Introduce the tool when it has a job to do.
+- Follow the decisions in order. Explain what happened, why it mattered, and how it led to the next choice. Stay with one example long enough to resolve it.
+- Distinguish what Kevin tried, what he measured, and what he still hopes to build. Label imagined examples and keep quotes faithful to their sources.
+- Finish when the opening question has an answer. Cut repeated takeaways and forced punchlines.
 
-### Formatting
-- Lists over prose
-- Tables for comparisons
-- GIFs: yes (Giphy/Tenor inline)
-- Mermaid diagrams: yes
-- Code snippets: liberally, with real file paths
-- Emojis: no
+### Voice and pacing
+- Write in the first person, in plain English and sentence case. Keep Kevin’s humor, doubts, and specific observations.
+- Give related thoughts a paragraph. Vary the sentence length and read the transitions aloud. Avoid strings of fragments, rhetorical questions, and one-line paragraphs.
+- Give each heading a reason to exist. Use lists for steps, tables for comparisons, and diagrams when they make a process easier to follow.
+- Explain what to notice in code or results. Move lengthy setup and extra measurements after the story. For a long example, use `<details>` with a descriptive `<summary>` so readers can choose when to open it.
+- Avoid hype, em dashes, decorative emojis, and stock phrases. Use a visual only when it adds something to the piece.
 
-### Avoid (AI tells)
-- Em dashes. Use periods or ellipses instead.
-- "actually", "basically", "just", "really"
-- "game-changer", "incredible", "amazing"
-- "I think maybe", "it seems like"
-- Long compound sentences
-- Over-explanation. Show, don't justify.
-
-### Structure
-- "The Problem" then "The Solution"
-- Punchy endings. One line that lands.
+### Final read
+Read the opening and ending together, then read the article without the code blocks.
+Can a new reader explain what changed, why it happened, and why they should care?
+Check that every claim about results agrees with the examples, numbers, and code.
 
 ## Content Structure
 Building a series on Kevin's AI coding workflow:
@@ -116,5 +111,4 @@ This keeps examples relatable, funny, and doesn't expose actual client work.
 
 ## Notes
 - Kevin reviews via conversation, not PR comments
-- Tone matters more than polish
-- When in doubt, keep it real
+- Keep the personal voice and give the finished piece a careful edit.

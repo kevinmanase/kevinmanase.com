@@ -1,101 +1,32 @@
 ---
-title: "vibecheck: auditing ai code against the plan"
-description: "a slash command that verifies implementation matches the plan. did we stay the course or drift into gold-plating?"
+title: "Does that extra file belong in the commit?"
+description: "When Claude changes a file outside the plan, I ask what would break if we left it out. Here’s how I use that question in a code review."
 date: "2026-01-27"
+created: "2026-01-27"
+updated: "2026-12-17T13:40:00-06:00"
 tags: ["claude-code", "workflow", "discipline", "slash-commands"]
 published: true
+changelog:
+  - version: "1.1"
+    date: "2026-12-17T13:40:00-06:00"
+    summary: "Followed one unplanned change through the review and explained why it belonged in the commit."
+  - version: "1"
+    date: "2026-01-27"
+    summary: "First published"
 ---
 
-part of [my ai coding workflow](/posts/the-system). this is the final checkpoint before committing. did we actually build what we planned?
+Suppose I ask Claude to help the sales team at Dunder Mifflin Infinity look up clients by region. We agree on the files to change and 13 tests. All 13 pass. Then I notice Claude also edited `models/__init__.py`, a file we never discussed.
 
-![cat typing aggressively](https://media3.giphy.com/media/v1.Y2lkPTc5MGI3NjExeDJvY2c2YmkzZ2xxeTZpaDl3ZjJhOWhob3ptanUwdXY4ejVhNmg4MiZlcD12MV9pbnRlcm5hbF9naWZfYnlfaWQmY3Q9Zw/mcsPU3SkKrYDdW3aAU/giphy.gif)
+Before I decide whether to keep an unexpected change, I ask **what would break if we took it out?** The answer usually tells me whether Claude got carried away or I missed a step in the plan.
 
-## the problem
+## Why the unplanned change stayed
 
-ai assistants are eager to help. too eager. you ask for a feature, they build the feature, then add "helpful" extras:
+The plan said to export `ClientType` for reuse. I’d named the file where we’d define it and forgotten the file where the package makes it available to callers. The edit to `models/__init__.py` was how Claude fulfilled a promise I’d already made in the plan.
 
-- "i also refactored the adjacent module for consistency"
-- "added comprehensive error handling throughout"
-- "created a utility function we might need later"
+I wrote a Claude Code command called `/vibe-check` to bring those decisions to the surface before I commit. I run it by hand and read the section called “Unplanned Work” first. In this example the report points out that the package needs the extra line to make `ClientType` available.
 
-none of that was in the plan. it's gold-plating. and it creates:
-
-- untested code paths
-- unexpected behavior changes
-- scope creep that compounds
-- commits that don't match their message
-
-the [test-first enforcement](/posts/test-first-enforcement) and [plan critique](/posts/multi-llm-plan-critique) happen BEFORE implementation. but what about AFTER? how do you verify the implementation matches the plan?
-
-## the solution
-
-a slash command called `/vibe-check` that audits what was built against what was planned.
-
-it's not a hook. it's a manual checkpoint i run before committing. the name is deliberately casual because it's a sanity check, not a gate.
-
-## how it works
-
-the command lives in `.claude/commands/vibe-check.md` and instructs claude to:
-
-<ThemedImage
-  lightSrc="/diagrams/vibecheck-light.png"
-  darkSrc="/diagrams/vibecheck-dark.png"
-  alt="Vibecheck workflow - gather sources, cross-reference against plan, check conventions, generate report"
-/>
-
-### step 1: find the plan sources
-
-the command tells claude where to look:
-
-```markdown
-**A. Claude Plan File (primary)**
-# get the most recent plan file
-ls -t ~/.claude/plans/*.md | head -1
-
-**B. Story File (if referenced)**
-- story files live at your docs folder
-- pattern: docs/stories/3.8-*.md
-
-**C. ADR (if architectural work)**
-- check docs/decisions/*.md for relevant ADRs
-```
-
-### step 2: read and compare
-
-```bash
-# most recent claude plan
-cat "$(ls -t ~/.claude/plans/*.md | head -1)"
-
-# what changed this session
-git diff --name-only HEAD~5  # recent commits
-git diff --name-only         # uncommitted
-```
-
-### step 3: cross-reference
-
-for each file in `git diff`:
-- was it in the plan's "files to create" or "files to modify"?
-- if not, is it a justified discovery or gold-plating?
-
-### step 4: check conventions
-
-the command includes a checklist of project conventions from CLAUDE.md:
-
-```markdown
-| Convention | Check |
-|------------|-------|
-| **Test-first** | tests written before implementation? |
-| **Protocol-based** | new services implement protocols? |
-| **Dependency injection** | services via deps.py? |
-| **Idempotent** | check state before doing work? |
-| **Type hints** | all functions typed? |
-| **Graceful degradation** | optional services fail gracefully? |
-| **No over-engineering** | only requested changes? |
-```
-
-### step 5: generate report
-
-the output is a structured audit:
+<details>
+<summary>Read the sample review report</summary>
 
 ```markdown
 ## Vibe Check: 2026-01-27
@@ -130,27 +61,32 @@ the output is a structured audit:
 **CLEAN**
 ```
 
-## real example
+</details>
 
-say i'm building a client lookup feature for dunder mifflin infinity. the plan was to implement `get_regional_clients()` with 13 specific tests.
+If that same report said Claude had reorganized the `SalesRep` module for consistency, I’d put that change in a separate review. We could leave it out and still deliver regional lookup.
 
-after implementation, `/vibe-check` found:
+## How the command works
 
-**plan adherence:** all 4 files modified as planned, all 13 tests implemented.
+The [test-first check](/posts/test-first-enforcement) and [plan critique](/posts/multi-llm-plan-critique) give me a plan I’m comfortable starting with. At the other end of [the workflow](/posts/the-system), I ask Claude to read that plan again alongside the story, any relevant decision records, and the diff.
 
-**unplanned work:** one file (`models/__init__.py`) was modified but not in the plan. verdict: justified. the plan said "export ClientType for reuse" which implies updating the init file.
+<ThemedImage
+  lightSrc="/diagrams/vibecheck-light.png"
+  darkSrc="/diagrams/vibecheck-dark.png"
+  alt="Vibecheck workflow - gather sources, cross-reference against plan, check conventions, generate report"
+/>
 
-**conventions:** all passed. test-first followed, protocol updated, types complete, graceful degradation implemented.
+I want the comparison to work in both directions. A planned test can be missing even when every changed file belongs in the patch. An extra change can also hide inside a file we planned to edit. The file list tells us where to read.
 
-**verdict: CLEAN**
+The original command uses the newest plan and looks back five commits. Those are shortcuts. If I’ve been working on several tasks, I check that Claude picked the right plan and the right range. I also check `git status` for new files that won’t show up in the diff and look at the staged changes separately.
 
-no drift. no gold-plating. ready to commit.
+## The command file
 
-## the command file
+This is the structure I use in `.claude/commands/vibe-check.md`. The conventions come from this project’s `CLAUDE.md`. The report above shows what goes in the output template.
 
-here's the structure of the command (`.claude/commands/vibe-check.md`):
+<details>
+<summary>See the instructions for /vibe-check</summary>
 
-```markdown
+````markdown
 # Check
 
 Audit whether we stayed the course. did we stick to the plan
@@ -163,9 +99,9 @@ and follow CLAUDE.md conventions?
 Check these locations:
 
 **A. Claude Plan File (primary)**
-\`\`\`bash
+```bash
 ls -t ~/.claude/plans/*.md | head -1
-\`\`\`
+```
 Read this file. it contains the implementation plan.
 
 **B. Story File (if referenced)**
@@ -177,11 +113,11 @@ Read this file. it contains the implementation plan.
 
 ### 2. Read the Sources
 
-\`\`\`bash
+```bash
 cat "$(ls -t ~/.claude/plans/*.md | head -1)"
 git diff --name-only HEAD~5
 git diff --name-only
-\`\`\`
+```
 
 ### 3. Cross-Reference
 
@@ -213,53 +149,16 @@ For each change we made:
 **[CLEAN / MINOR DRIFT / OFF TRACK]**
 
 be honest. catching drift early saves debugging later.
-```
+````
 
-## when drift happens
+</details>
 
-not every vibecheck is clean. when there's drift:
+## When drift happens
 
-**MINOR DRIFT.** small additions that weren't planned but are reasonable:
-- added a log statement
-- fixed an unrelated typo
-- updated a comment
+I’ll usually let a typo fix in a nearby comment through. A change to how existing client queries behave deserves a discussion, even if Claude can make a good case for it.
 
-**OFF TRACK.** significant unplanned work:
-- refactored the `SalesRep` module "while i was in there"
-- added regional filtering not in the story
-- changed behavior of existing `Client` queries
+Sometimes that conversation uncovers a requirement we hadn’t considered. Then I update the plan and check that we tested the new behavior. For the client lookup, the answer is simpler. Removing the extra export breaks the way we promised other parts of the app could use `ClientType`. It stays.
 
-for minor drift, i usually let it slide. for off track, i either:
-1. revert the unplanned changes
-2. create a separate commit/PR for them
-3. update the plan retroactively (if it was genuinely needed)
-
-## why manual, not automated
-
-unlike the [plan critique hook](/posts/multi-llm-plan-critique), vibecheck is manual. reasons:
-
-1. **context matters.** some drift is fine, some isn't. judgment required.
-2. **not every session needs it.** quick fixes don't need audits.
-3. **it's a conversation.** sometimes i want to discuss the drift with claude.
-
-the goal isn't bureaucracy. it's catching problems before they compound.
-
-## the workflow
-
-```
-Plan → Critique Hook → Implement → /vibe-check → Commit
-```
-
-the critique hook blocks bad plans. the vibecheck catches drift from good plans.
-
-together they create a closed loop: what you planned is what you built.
-
-## related
-
-- [my ai coding workflow](/posts/the-system). the full system
-- [multi-llm plan critique](/posts/multi-llm-plan-critique). pre-implementation validation
-- [test-first enforcement](/posts/test-first-enforcement). ensuring tests are in the plan
-
----
-
-staying on course is harder than starting on course. the vibecheck is how i verify we got there.
+<Updated date="2026-12-17T13:40:00-06:00">
+**v1.1** Followed one [unplanned change](#why-the-unplanned-change-stayed) through the review and explained why it belonged in the commit.
+</Updated>

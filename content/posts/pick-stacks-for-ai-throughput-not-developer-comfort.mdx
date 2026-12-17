@@ -1,138 +1,50 @@
 ---
-title: "stack choices in the agentic era"
-description: "startup teams should choose languages and frameworks based on end-state constraints, model fluency, and trust rails, not nostalgia."
+title: "Will this tech stack catch my coding agent’s mistakes?"
+description: "I want to see what happens when an agent makes a convincing mistake before I choose a language and framework for a project."
 date: "2026-03-30"
 created: "2026-03-30"
-updated: "2026-03-30"
+updated: "2026-12-17T13:40:00-06:00"
 tags: ["ai-coding", "tooling", "frameworks", "startup", "agentic-development"]
 published: true
+changelog:
+  - version: "1.1"
+    date: "2026-12-17T13:40:00-06:00"
+    summary: "Used the ranking bug to explain how I evaluate language tooling, tests, and review."
+  - version: "1"
+    date: "2026-03-30"
+    summary: "First published"
 ---
 
-part of [my ai coding workflow](/posts/the-system).
+An agent once got a broken query working again by undoing part of a database migration.
 
-## tldr
+We’d switched to plain IDs like `abc-123`. One old query was still looking for `place:abc-123`. The agent put the prefixes back into storage, the query found its records, and the fix looked great.
 
-- start with end-state constraints, not framework preference.
-- assume models get you 80% fast; protect the last 20% with type/context feedback.
-- if your stack cannot give agents strong language/tooling feedback, treat it as a red flag.
-- fewer manual line-by-line reviews can work, but only with trust rails.
-- choose stacks your human+ai system can ship safely and repeatedly, then optimize for comfort.
+I think about [that debugging session](/posts/root-cause-vs-symptom) when a team asks which language to use with coding agents. I can usually get a decent first pass in Python, TypeScript, or Go. What I want to see before I commit to a stack is how quickly the team would find out that a fix like this one was wrong.
 
-i watched an agent ship a fast fix that looked correct and still missed the real problem.
+## Which side of the mismatch is wrong?
 
-if you've read [how i got here](/posts/how-i-got-here), you know i've repeated this failure mode enough times to stop treating it as a one-off.
+A type checker might happily accept both IDs as strings. A test that saved a new record through the current service and tried to read it back would have exposed the mismatch. Even then, we needed the migration history to know which side to change.
 
-in the agentic era, "what does the team like coding in?" is no longer the first stack question.
+That gives me three places to look when I’m weighing a stack. What mistakes will the language catch? How easy is it to test the parts that have to work together? When the code disagrees with itself, can the agent find the decision that explains what we meant?
 
-the first question is: **what stack gives us the best ai throughput to ship the outcome we want, with a trust system we can defend?**
+## How I’d compare two stacks
 
-the core issue is an 80/20 problem.
+I start with the product. For software close to hardware, the platform can make half the decision for us. A highly interactive UI has a different performance budget from a landing page we expect to replace next week. I’d write down the constraints that would rule a stack out before spending time comparing models.
 
-models are usually good at the first 80% of implementation.
+For each option that’s left, I’d ask an agent to make the same change. For instance, change the format of a stored ID and find every place that still expects the old one. I’d watch how it finds callers, what warnings it sees in the terminal, and whether it can run a useful test without booting half the company’s infrastructure.
 
-the last 20% is where production bugs and expensive regressions hide:
+I like giving terminal agents access to the same language tools I use in my editor. If the agent can’t see a type error while it works, someone has to catch it later. That’s a cost to weigh alongside hiring, team familiarity, and the libraries we’ll need.
 
-- subtle typing failures
-- framework lifecycle edge cases
-- weird sdk/build/runtime behavior
+## What I still want a person to review
 
-that 20% is exactly why stack choice needs to change.
+On larger changes I ask for [another opinion on the plan](/posts/multi-llm-plan-critique) and [tests up front](/posts/test-first-enforcement). I use `/simplify` and [Superpowers](https://github.com/obra/superpowers) during implementation, then [compare the result with the plan](/posts/vibecheck). If the work spans sessions, I leave a [handoff](/posts/handoff).
 
-## the old stack question is wrong now
+Greptile reviews the pull request. My rule is that a 5 can merge and a 4 needs team signoff. Even with a top score, there’s a question I want a person to answer.
 
-hiring pipeline, team familiarity, and ecosystem maturity still matter.
+**Would we want every service in the repo to do it this way?** I learned [the expensive way](/posts/how-i-got-here) that today’s patch becomes tomorrow’s example. In this case, every copy of that prefix would have given us another place to fix.
 
-they're just not the first filter anymore.
+The more of [the routine checks](/posts/the-system) the stack can do for us, the more time a reviewer has to ask that question.
 
-the new constraint is: can this human+ai system ship safely and repeatedly without collapsing into drift?
-
-## start with the end in mind
-
-i still use the same first principle: start with the end.
-
-- is this finance-adjacent where correctness is non-negotiable?
-- is this low-level and hardware-close?
-- is this high interactivity and UX-sensitive?
-- is this just a landing page with fast iteration needs?
-- is runtime performance actually critical, or is speed-to-market the real constraint?
-
-once i answer that, i can back into language/framework choices.
-
-this prevents the usual trap: "we always use X, so we should use X again."
-
-## then ask the uncomfortable question
-
-after end-goal fit, i ask something teams skip:
-
-**is the model actually good enough in this stack for our velocity expectations?**
-
-most strong models can handle python/typescript/go reasonably well. that's not enough.
-
-the key question is whether the model can finish safely in your real codebase, not just generate a decent first pass.
-
-this is where the dangerous 20% shows up in practice. i wrote about this in [root cause vs symptom](/posts/root-cause-vs-symptom):
-
-- a ranking bug got a quick "fix" with backfilled graph edges, but the root cause was silent graph writes when config was missing.
-- a later fix tried to reintroduce deprecated key prefixes because stale code looked authoritative.
-
-those are not beginner mistakes. those are system mistakes.
-
-this is why i keep saying: if you're running terminal-first agents, pair them with IDE context and type hints whenever possible. that context closes a big chunk of the 20% gap.
-
-and if an ecosystem cannot provide strong type/language feedback to your agent workflow, i treat that as a stack red flag.
-
-## less manual review is where we're heading, but trust still matters
-
-i do believe we're heading toward fewer line-by-line manual reviews.
-
-not zero. fewer.
-
-and i don't think that's automatically bad.
-
-but the way i use this is important: human review still matters for alignment, especially in startup teams where the repo is evolving quickly.
-
-i want reviewers to answer:
-
-- what changed at a system level?
-- does this move us toward the architecture we want?
-- are we introducing patterns we actually want repeated?
-
-not just: "did i find one bug in this diff?"
-
-## the trust system i run today
-
-the insight is the system, not any single tool.
-
-i'm comfortable moving faster because i rely on explicit rails, not vibes.
-
-- layer 1: planning quality. i run [council-style plan critique](/posts/multi-llm-plan-critique) on non-trivial work.
-- layer 2: implementation discipline. i enforce test-first planning ([details here](/posts/test-first-enforcement)).
-- layer 3: extra tightening passes. i run `/simplify` and use the [superpowers skill](https://github.com/obra/superpowers) to run additional automated code-quality checks during implementation, not just at PR time.
-- layer 4: drift and context control. i run [vibecheck](/posts/vibecheck) and use [handoff](/posts/handoff) between sessions.
-- layer 5: final pr merge gate. i use greptile for agentic PR review with a simple policy: **5 can merge, 4 needs team signoff**.
-
-none of these by themselves replace human judgment.
-
-together, they create enough trust to move quickly without pretending we reviewed everything manually the old way.
-
-## stack choice in this era: my order of operations
-
-for startup teams, this is the decision order i recommend:
-
-1. end-state requirements (correctness, latency, platform constraints)
-2. ai execution quality in the proposed stack
-3. type/context tooling quality during implementation (weak feedback is a red flag)
-4. trust rails (tests, reviews, critique loops, merge policy)
-5. team familiarity
-
-notice familiarity is still there. it's just not first.
-
-that is the whole point.
-
-if your team is not there yet, don't force it overnight.
-
-build the trust system first.
-
-then start choosing stacks based on ai throughput and outcome fit, not habit.
-
-that's where we're headed anyway. better to move there deliberately.
+<Updated date="2026-12-17T13:40:00-06:00">
+**v1.1** Used the [ranking bug](#which-side-of-the-mismatch-is-wrong) to explain how I evaluate language tooling, tests, and review.
+</Updated>

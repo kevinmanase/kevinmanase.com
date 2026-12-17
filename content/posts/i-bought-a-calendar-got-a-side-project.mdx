@@ -1,56 +1,37 @@
 ---
-title: "i bought a calendar. got a side project."
-description: "following skylight's network requests, building a client, and getting my reminders onto the screen. next up: making it automatic."
+title: "How a laundry reminder turned into a side project"
+description: "I wanted the reminders I give Siri to show up on my Skylight calendar. I got 33 onto the wall. Keeping the lists in sync is the hard part."
 date: "2026-09-25"
+created: "2026-09-25"
+updated: "2026-12-17T13:40:00-06:00"
 tags: ["engineering", "architecture", "skylight", "small-hacks"]
 published: true
+changelog:
+  - version: "1.1"
+    date: "2026-12-17T13:40:00-06:00"
+    summary: "Separated the working import from the plans for the second sync."
+  - version: "1"
+    date: "2026-09-25"
+    summary: "First published"
 ---
 
-i like my skylight.
+I can hold down the button on my phone and say, “Remind me to check the laundry in 30 minutes.” That’s about as much effort as I’m willing to put into remembering the laundry.
 
-if you haven't seen one, [skylight is a touchscreen calendar for your home](https://shop.myskylight.com/). it brings everyone's calendars onto one screen, with colors for different people, plus chores, to-dos, and shared lists.
+I also have a [Skylight](https://shop.myskylight.com/), a touchscreen calendar that puts everyone’s schedules, chores, and lists in one place. You walk past it and there’s your day. My favorite part is checking things off. I will happily do a small chore for the pleasure of tapping that box.
 
-all the little things involved in running a household, somewhere everyone can see them. you walk past it. there's your day.
+The trouble was that Siri put the laundry in Apple Reminders and the box I wanted to tap was on the wall. I could always copy things over by hand, but then I’d need a recurring reminder to update my other list of reminders.
 
-my favorite part is the lists.
+I figured I’d write a little script to copy the list. That part worked. The second time you run a script like that is where things get interesting.
 
-i like lists. i like checking things off. every check is a little dopamine hit.
+## Getting one item onto the wall
 
-did the thing. checked the box. wonderful. give me another one.
+I started by looking for the calendar on my home network. Its traffic was encrypted, and then I remembered the obvious place to look. I could already add a chore from a browser. What did the web app send when I did that?
 
-so having my lists on that screen, ready to check off? yes. that's what i wanted.
-
-my reminders live in apple reminders. adding one is easy.
-
-i hold the power button on my phone, siri comes up, and i go “remind me to check the laundry in 30 minutes.”
-
-done. that's the whole interaction.
-
-i'd like those reminders on the skylight too, without giving myself a recurring task called “update the other task list.”
-
-very productive. excellent system.
-
-so i started poking around.
-
-when you add a chore or a calendar event, the app sends a request somewhere. i wanted to see what it was sending, then make those requests myself.
-
-[dax had posted about this](https://x.com/thdxr/status/2078727284865827140), crediting james long: record the browser's network requests, then build a client from them. he'd done it for uber eats.
-
-i had a calendar to deal with.
+[Dax had shared a similar idea](https://x.com/thdxr/status/2078727284865827140), crediting James Long. Record the requests a browser makes and use them to build a client. He’d done it for Uber Eats. I also used Matt Van Horn’s [Printing Press](https://github.com/mvanhorn/cli-printing-press) as a reference.
 
 <Tweet id="2078727284865827140" />
 
-i also pulled in matt van horn's [printing press](https://github.com/mvanhorn/cli-printing-press) as a reference for the approach.
-
-![cat typing](https://media.giphy.com/media/mcsPU3SkKrYDdW3aAU/giphy.gif)
-
-first, find the device on my network. see what we could reach.
-
-the device's traffic was encrypted. the web app gave us a much easier place to look.
-
-its javascript bundle contained the API paths and the shapes of the requests. we used that to work out how lists, calendar events, and chores were represented, then tested requests against my account.
-
-so the path became:
+The web app’s JavaScript showed us how Skylight represented lists, events, and chores. We tried the requests against my account. Once we could put an item in the cloud list, the calendar took care of displaying it.
 
 ```mermaid
 flowchart TD
@@ -61,9 +42,10 @@ flowchart TD
     A --> D["Skylight calendar"]
 ```
 
-the calendar already knew how to display its cloud data. we needed a way to put my data there.
+I wrote a small Python client to handle the requests. The importer only needs to know which list an item belongs to and what it should say.
 
-the client ended up being small. python, standard library, methods for the operations i needed. here's the list-item method from the working code:
+<details>
+<summary>See the Python method that adds a reminder</summary>
 
 ```python
 def add_item(self, list_id, label, category_id=None, section=None):
@@ -71,11 +53,12 @@ def add_item(self, list_id, label, category_id=None, section=None):
     return self._req("POST", self.f(f"lists/{list_id}/list_items"), body)
 ```
 
-`self.f()` scopes the path to my skylight device. `_req()` handles the request and authentication. the import script can call `add_item()` without knowing any of that.
+</details>
 
-that separation is useful later. a scheduled job, a little web page, or another script can use the same client.
+The client builds the path for my device and takes care of signing in. If Skylight rejects an expired login, the client tries to refresh its credentials once and sends the request again.
 
-authentication needed some attention too. this is the refresh branch in the client:
+<details>
+<summary>See the login retry</summary>
 
 ```python
 status, payload = self._raw(method, path, body)
@@ -84,37 +67,23 @@ if status == 401 and self.refresh:
         status, payload = self._raw(method, path, body)
 ```
 
-one refresh attempt, then try the request again. if it still fails, the current script exits with an error.
+</details>
 
-before importing my reminders, we tested the round trips: create a list item, mark it complete, delete it. create calendar events, delete those too. check that token refresh works.
+For now the script exits with an error if that fails. We checked the refresh path, created and deleted a few calendar events, then took a list item through creation, completion, and deletion. Once those round trips worked, we tried my reminders.
 
-then the import.
+We copied **33 reminders** into Skylight’s to-do list, saved the IDs Skylight returned, and read the list back to verify the copies. The originals stayed in Apple Reminders.
 
-33 reminders copied into skylight's to-do list. we saved the returned IDs and read the list back through the API to verify they were there. the originals stayed in apple reminders.
+The one-time import is the part that works today. I put a [clean copy of the client on GitHub](https://github.com/kevinmanase/skylight-calendar-client) without my credentials or reminders. That version has 22 offline tests and its own User-Agent. I’ve only run the original client against Skylight. The project is unofficial, and I’ve [documented its limits](https://github.com/kevinmanase/skylight-calendar-client/blob/main/DISCLAIMER.md).
 
-good. the first trip worked.
+## Keeping the part I already like
 
-i put a [cleaned copy of the client on github](https://github.com/kevinmanase/skylight-calendar-client). credentials and personal reminder data are excluded. it's an unofficial educational project; the repo includes [its limits and disclaimers](https://github.com/kevinmanase/skylight-calendar-client/blob/main/DISCLAIMER.md).
+The next time I tell Siri about the laundry, I’d like to be done when I let go of the button. That ruled out a few otherwise sensible ways to automate the import.
 
-the public version uses its own User-Agent and has 22 offline tests. i haven't tested that version against skylight. the live results above came from the original experiment.
+[IFTTT has triggers for new and completed reminders](https://ifttt.com/ios_reminders), which could call a small service running my client. The catch is that [IFTTT warns about unreliable background syncing on iPhone](https://help.ifttt.com/hc/en-us/articles/115010193327-About-iOS-background-syncing). I don’t want to have to remember to open another app to get my reminders to work.
 
-now i want to stop being involved in the second one.
+Apple Shortcuts can [read reminders](https://support.apple.com/guide/shortcuts/apd3c845e881/ios) and [make API requests](https://support.apple.com/guide/shortcuts/apd58d46713f/ios). A button or a schedule could work, but I couldn’t find a generic trigger for adding a reminder in [Apple’s automation docs](https://support.apple.com/guide/shortcuts/add-automations-apdfbdbd7123/ios). I might never open Reminders after talking to Siri. A custom phrase that wrote to both lists would miss everything I added another way.
 
-**the automatic version is the next build.** what exists today is the client and a successful one-time import.
-
-could this just be an ifttt thing? or an apple shortcut?
-
-maybe. i looked at both.
-
-[ifttt has triggers for new and completed apple reminders](https://ifttt.com/ios_reminders). those could call a small bridge to our client. but [ifttt says its iphone background syncing can be unreliable](https://help.ifttt.com/hc/en-us/articles/115010193327-About-iOS-background-syncing). if i have to remember to open another app so my reminders remember to sync, we've taken a wrong turn.
-
-shortcuts can [read reminders](https://support.apple.com/guide/shortcuts/apd3c845e881/ios) and [make API requests](https://support.apple.com/guide/shortcuts/apd58d46713f/ios). a “sync skylight” button seems doable. scheduled runs too. but i couldn't find a generic “a reminder was added” trigger in [apple's automation docs](https://support.apple.com/guide/shortcuts/add-automations-apdfbdbd7123/ios). running when i close reminders misses the point: i use siri. i might never open the app.
-
-a custom siri shortcut could write to both places. then i'd have to remember a different phrase, and it would only cover reminders added that way.
-
-i already like how adding a reminder works.
-
-so the rough version i'd actually build is a small helper on my mac. [icloud already brings my reminders there](https://support.apple.com/guide/icloud/mmc591432bd9/icloud). give the helper permission to read and update them. start with one selected list, nonrecurring reminders only, and include completed items when reading so those changes make it across too. run it manually first, then check periodically while the mac is awake and catch up when it resumes.
+My Mac already gets the reminders [through iCloud](https://support.apple.com/guide/icloud/mmc591432bd9/icloud). I’d start there with a helper that has permission to read and update one list. I’d try it manually on nonrecurring reminders first, then run it periodically while the Mac is awake and let it catch up when it wakes.
 
 ```mermaid
 flowchart TD
@@ -127,15 +96,16 @@ flowchart TD
     C <--> A["Skylight lists via API"]
 ```
 
-apple reminders would own the wording. checking something off would travel both ways. if i check it off on the wall and the next sync unchecks it, what are we even doing here.
+Apple would keep the wording, due dates, and alerts. The Skylight method above has nowhere to put a due date, and I still want my phone to buzz in 30 minutes. But if I check the box on the wall, I want the phone to know the laundry’s done.
 
-reopening a completed task would pause that pair for review in the first version. i don't want a guess about which edit was newer quietly undoing something.
+## The second sync
 
-due dates and alerts would stay in apple reminders. our current skylight list-item method doesn't have a due-date field. the phone can still remind me about the laundry in 30 minutes; getting the task onto the wall doesn't move that alert.
+Before I let the helper loose on my Mac, I’d pair the 33 copies with their originals. Otherwise my reward for automating the first sync could be 66 things to do.
 
-the worker needs to remember what it has already copied. a task's title is a terrible identity. i can rename “buy milk.” i can also need milk twice.
+It’s tempting to match tasks by title. I can rename “buy milk,” though, and occasionally I do need milk twice. I’d keep the IDs from both lists and a record of what each side looked like the last time they matched.
 
-so i'd keep a mapping like this. this is proposed storage, not part of the first importer:
+<details>
+<summary>See the proposed table for pairing reminders</summary>
 
 ```sql
 CREATE TABLE reminder_links (
@@ -147,41 +117,18 @@ CREATE TABLE reminder_links (
 );
 ```
 
-the reminder ID identifies the source item. the skylight ID identifies its copy. the hash records the source fields last confirmed there. the two completion values record what we last confirmed on each side, so the next pass can spot a change. this is a sketch; pending operations need their own storage too.
+</details>
 
-i'd keep the source account and list context too. [apple's local IDs can change during a full resync](https://developer.apple.com/documentation/eventkit/ekcalendaritem/calendaritemidentifier). an identity i can't resolve gets flagged before anything new is created.
+I’d also keep track of the source account and list, since [Apple’s local IDs can change during a full resync](https://developer.apple.com/documentation/eventkit/ekcalendaritem/calendaritemidentifier). If a pair goes missing or someone reopens a completed task, I’d want to check before changing anything. I’d treat renames the same way until I’ve tested how Skylight handles them.
 
-the existing 33 copies need pairing with their source reminders first. we have their skylight IDs. i don't want the first automatic run celebrating with 33 duplicates.
+The trickiest case is a timeout. Suppose Skylight creates “buy milk” but I never get the ID back. Or the Mac crashes after getting the ID and before saving it. If the worker retries blindly, I’m buying milk twice again.
 
-new item: create it and save the mapping. checked off: reconcile the matching item. unchanged: leave it alone. title changes would get flagged until i've verified the API's rename behavior; the existing client already supports changing completion status.
+I’d record each pending write separately before sending it. If Skylight accepts a unique key from the caller, I could reuse it on a retry. I haven’t verified that. Until I know, an uncertain write needs to wait until I can tell what happened.
 
-then there's the annoying bit.
+I’d run one sync at a time and read both lists in full, including completed items. That way the helper can see a checkmark on the wall even if nothing has changed on the phone. If either list is incomplete, I’d leave them both alone.
 
-what if skylight creates the item, but the request times out before i get the ID back? or the process crashes after getting the ID, before saving it locally?
+I put the [build plan and tradeoffs in the repo](https://github.com/kevinmanase/skylight-calendar-client/blob/main/ARCHITECTURE.md). The first test for the proposed worker is easy to picture. Tell Siri about the laundry, run the sync twice, and find exactly one box on the wall. Tap it, pull out my phone, and see it checked off there too.
 
-“retry” could give me two milks.
-
-i'd record each pending write before sending it. a create with an unknown result stays unresolved until i can identify what happened. if the API supports a caller-supplied unique key, i'd use it. i haven't verified that support. without it, ambiguous creates need reconciliation or a small nudge from me before another attempt.
-
-the rest is a few rules:
-
-- one run at a time. no overlapping imports.
-- a failed or incomplete reminders read changes nothing on skylight.
-- skylight reads need to include completed items and every page too. incomplete reads stop the run.
-- missing items on either side get flagged, not automatically deleted or recreated.
-- compare skylight with reminders periodically, even when reminders haven't changed. that catches edits made on the calendar too.
-- back off on transient failures. surface expired access or a changed API instead of retrying forever.
-
-i'd also change the client's exit-on-error behavior so the worker can distinguish a failed login from a temporary network problem.
-
-this is still an unofficial API. keeping its details inside one client gives me one place to fix things if skylight changes them.
-
-the mac has to be awake for this version to run. that's fine for a first pass. if the delay bothers me, i'd move the worker to a mac that stays on.
-
-the useful status screen would be very boring: last successful sync, how many changes are waiting, anything that needs me.
-
-i put the [options, tradeoffs, and rough build plan in the repo](https://github.com/kevinmanase/skylight-calendar-client/blob/main/ARCHITECTURE.md). none of that sync worker exists yet. first proof: add one reminder, run twice without making a duplicate, check it off on the wall, and see that check reach my phone.
-
-eventually, i want to tell siri to remind me about something and walk past it on the calendar.
-
-that's the feature.
+<Updated date="2026-12-17T13:40:00-06:00">
+**v1.1** Separated the working import from the plans for the [second sync](#the-second-sync).
+</Updated>

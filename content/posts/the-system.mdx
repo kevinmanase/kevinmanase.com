@@ -1,12 +1,15 @@
 ---
-title: "the system"
-description: "my workflow for coding with claude, gemini, and codex. user stories, multi-llm plan critique, test-first enforcement, and staying on course."
+title: "How I keep a small feature small in Claude Code"
+description: "A feature as simple as showing a name can grow while you’re building it. Here’s how I carry one decision from the first request to the final review."
 date: "2026-01-06"
 created: "2026-01-06"
-updated: "2026-01-28"
+updated: "2026-12-17T13:40:00-06:00"
 tags: ["ai", "workflow", "claude-code", "engineering"]
 published: true
 changelog:
+  - version: "2.2"
+    date: "2026-12-17T13:40:00-06:00"
+    summary: "Used a collection example to connect planning, testing, review, and handoff."
   - version: "2.1"
     date: "2026-01-28"
     summary: "Added thoughts/ directory structure and automation table"
@@ -18,24 +21,13 @@ changelog:
     summary: "Original workflow overview"
 ---
 
-i've mass-produced slop. watched context windows fill with garbage. let ai drift into gold-plating while i nodded along. shipped a product that was fragile and slow because the codebase was already polluted by the time i knew better.
+“Show who created this collection” sounds like a feature I could hand to a coding agent and forget about. There’s a name to look up, a place to put it, and a profile to link to.
 
-this system is how i stopped.
+Then I remember that some of our collections have no creator on file.
 
-![coding with ai vibes](https://media.giphy.com/media/vzO0Vc8b2VBLi/giphy.gif)
+I used to answer questions like that halfway through reviewing the code. By then the agent had made a guess and built around it, often throwing in a few improvements I hadn’t asked for. [I approved too many of those changes](/posts/how-i-got-here).
 
-## the problem
-
-when you're coding with an llm, the failure modes are subtle:
-
-- **drift.** you ask for X, you get X plus a bunch of "improvements" you didn't ask for
-- **overconfidence.** the model commits to an approach without considering alternatives
-- **no accountability.** there's no record of what you agreed to build vs what got built
-- **blind spots.** one model might miss something obvious that another would catch
-
-i wanted a system that catches these before i'm 500 lines deep into the wrong solution.
-
-## the workflow
+Now I write down the promise we’re making to the reader, turn it into a test, and come back to it before I commit. Here’s how that worked in the version of my workflow I put together in January.
 
 <ThemedImage
   lightSrc="/diagrams/ai-workflow-light.png"
@@ -43,88 +35,36 @@ i wanted a system that catches these before i'm 500 lines deep into the wrong so
   alt="AI Coding Workflow - from user story through multi-LLM critique to commit"
 />
 
-let me break this down.
+## What should happen when the creator is missing?
 
-### 1. start with a user story
-
-not because i'm doing capital-A Agile, but because it forces me to articulate what i actually want before touching code. something like:
+I start with the reason someone wants the feature.
 
 > As a user viewing a collection, I want to see who created it so I can understand its context.
 
-simple. one sentence. if i can't write this, i don't understand the feature yet.
+A name under the collection title should link to the creator’s profile. If the creator is missing, the same space should say “Anonymous.” Both cases need to work on a phone.
 
-### 2. acceptance criteria
+I write those expectations as [acceptance criteria](/posts/cbc-acceptance-criteria). Now I can picture the test that renders a collection without a creator and checks what took the place of the link. That test gives us a specific decision to carry through every step that follows.
 
-what does "done" look like? i write these before any planning using [context-behavior-constraint format](/posts/cbc-acceptance-criteria):
+## What goes in the plan
 
-- creator name appears below collection title
-- links to creator's profile
-- shows "Anonymous" if no creator set
-- works on mobile
+I ask Claude Code to list the test files before it lists the implementation files. My [Bash validator](/posts/test-first-enforcement) rejects a plan without a recognizable test file and flags ordering problems. That makes an omission visible early. It still takes a reader to notice whether the proposed tests cover an anonymous collection.
 
-these become the checklist at the end. the CBC format makes them directly testable. each behavior maps to a test.
+I also want a second opinion on the size of the change. Do we need a new API endpoint to fetch the creator, or does the page already have that information? That’s a much cheaper question to settle before anyone builds the endpoint.
 
-### 3. plan with tests first
+At first I had [Gemini and Codex review Claude’s finished plan](/posts/multi-llm-plan-critique). Later I asked [all three models to plan independently](/posts/multi-llm-plan-critique#v2-council-planning) so I could compare their ideas. I’ve since moved to [Superpowers for planning and Codex for a final code review](/posts/multi-llm-plan-critique#v3-superpowers--codex-review-gate). In every version, I’m looking for the smallest change that keeps the promise.
 
-here's where it gets interesting. when claude creates a plan, i've set up a [hook that enforces test-first development](/posts/test-first-enforcement). the plan literally cannot proceed unless it lists test files before implementation files.
+## What I look for before committing
 
-this matters because:
-- tests document expected behavior
-- forces thinking about edge cases early
-- creates accountability for what we're building
+Claude works from the story, the criteria, and the reviewed plan, starting with the tests. Once the implementation is in place, I run [`/vibe-check`](/posts/vibecheck) to compare the changes with the plan.
 
-### 4. multi-llm critique
+For the collection header, I’d expect a test for a known creator, another for the anonymous case, and a way to check the mobile layout. I’d also want an explanation if the diff changed the profile editor. It’s quite possible to have a passing suite and a second feature hiding in the same commit.
 
-when i approve a plan in claude code, a [PostToolUse hook](/posts/multi-llm-plan-critique) fires. it:
+## Where the decisions live
 
-1. checks the plan has tests (blocks if not)
-2. sends the plan to **gemini 3 flash** for architectural critique
-3. sends both the plan AND gemini's critique to **codex** for a second opinion
-4. returns everything to claude
+Sometimes I get as far as choosing an approach and then need to stop for the day. I use a [handoff](/posts/handoff) to tell the next session where to pick up. I keep the plan and the research separately so I can recover why we made a choice without making the next session read every alternative.
 
-why multiple models? they have different blind spots. gemini might catch an architectural issue, codex might notice a missing edge case. i've seen them disagree. that's valuable signal.
-
-**update:** i've since evolved this into [council planning](/posts/multi-llm-plan-critique#v2-council-planning). instead of reviewing claude's finished plan, all three models explore the problem *in parallel*. when they converge, high confidence. when they diverge, you've found the real design decisions.
-
-### 5. implement
-
-now claude implements with full context:
-- the original user story
-- acceptance criteria
-- a critique-hardened plan
-- test files to write first
-
-### 6. vibecheck
-
-this is the final gate. after implementation, i run `/vibecheck` which:
-- rereads the original plan
-- looks at what files changed
-- checks: did we stay on course?
-
-if we drifted, it flags it. no silent scope creep.
-
-## why this works
-
-the key insight is that **ai coding isn't about prompting, it's about constraints**.
-
-you need:
-- **explicit goals** (user stories, acceptance criteria)
-- **enforceable standards** (test-first hooks)
-- **multiple perspectives** (multi-llm critique)
-- **verification** (vibecheck)
-
-without these, you're just hoping the ai does what you want.
-
-## the tools
-
-- **claude code** (opus 4.5). primary coding assistant
-- **opencode + gemini 3**. architectural critique via openrouter
-- **codex cli**. second opinion on plans
-- **claude code hooks**. the glue that enforces all this
-
-## the directory structure
-
-all persistent context lives in `thoughts/`:
+<details>
+<summary>See how I organize the files for the next session</summary>
 
 ```
 thoughts/
@@ -135,28 +75,14 @@ thoughts/
 └── scratch/            # Temporary files (gitignored)
 ```
 
-| Folder | Populated By | Automatic? |
-|--------|--------------|------------|
-| `research/` | `collect-council.sh` hook | yes |
-| `plans/` | Claude after synthesis | prompted |
-| `handoffs/` | `/handoff` command | manual |
-| `scratch/` | Council hooks | auto-cleaned |
-| `CURRENT.md` | `/handoff` command | auto-linked |
+</details>
 
-the key insight: `research/` is fully automatic. `plans/` requires claude to save after synthesizing (the hook prompts this). `handoffs/` requires you to run `/handoff`.
+In the version above, the council hook saves the research. I make sure Claude saves the plan, then run `/handoff` when I’m ready to stop.
 
-## what's next
+If I come back tomorrow and the first thing I see is a test for a collection with no creator, I know the small decision that started all this made it across the break.
 
-i'm writing deeper dives on each piece:
-- [how i got here](/posts/how-i-got-here). the journey through different ai coding tools
-- [context-behavior-constraint](/posts/cbc-acceptance-criteria). acceptance criteria that map to tests
-- [multi-llm plan critique](/posts/multi-llm-plan-critique). the hook system in detail
-- [test-first enforcement](/posts/test-first-enforcement). how to block plans without tests
-- [vibecheck](/posts/vibecheck). staying on course
-- [handoff](/posts/handoff). deliberate context reset with hooks automation
+You can find me [@kevinmanase](https://twitter.com/kevinmanase) if you’re building something similar.
 
-this workflow isn't perfect and i'm still iterating. but it's way better than "just prompt it and pray."
-
----
-
-*if you're building something similar or have ideas, i'm [@kevinmanase](https://twitter.com/kevinmanase) on twitter.*
+<Updated date="2026-12-17T13:40:00-06:00">
+**v2.2** Used a [collection example](#what-should-happen-when-the-creator-is-missing) to connect planning, testing, review, and handoff.
+</Updated>

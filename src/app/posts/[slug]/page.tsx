@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { format } from "date-fns";
+import { format, parseISO } from "date-fns";
 import { MDXRemote } from "next-mdx-remote/rsc";
 import rehypeHighlight from "rehype-highlight";
 import rehypeSlug from "rehype-slug";
@@ -113,18 +113,12 @@ export default async function PostPage({ params }: Props) {
         </h1>
         <div className="flex items-center gap-3 text-sm text-faint">
           <time dateTime={post.date}>
-            {format(new Date(post.date), "MMMM d, yyyy")}
+            {format(parseISO(post.date), "MMMM d, yyyy")}
           </time>
           <span>&middot;</span>
           <span>{post.readingTime}</span>
         </div>
       </header>
-
-      <VersionHistory
-        created={post.created}
-        updated={post.updated}
-        changelog={post.changelog}
-      />
 
       <div className="prose-custom">
         <MDXRemote
@@ -138,6 +132,12 @@ export default async function PostPage({ params }: Props) {
           }}
         />
       </div>
+
+      <VersionHistory
+        created={post.created}
+        updated={post.updated}
+        changelog={post.changelog}
+      />
 
       <p className="mt-10 text-sm text-faint">
         &lt; EOF <span className="caret ml-1" aria-hidden="true" />

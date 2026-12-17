@@ -1,18 +1,25 @@
 ---
-title: "i ran my own llm benchmarks (52 cycles, 5 models)"
-description: "instead of trusting leaderboards, i a/b tested openrouter models on real coding tasks. here's what actually works."
+title: "What fits in one Claude Code assignment?"
+description: "I tried five models as task writers for Claude Code. The most useful instructions left enough time to finish the work."
 date: "2026-02-17"
+created: "2026-02-17"
+updated: "2026-12-17T13:40:00-06:00"
 tags: ["llm", "benchmarks", "openrouter", "engineering"]
 published: true
+changelog:
+  - version: "1.1"
+    date: "2026-12-17T13:40:00-06:00"
+    summary: "Clarified how many attempts the results table covers and what I could infer from them."
+  - version: "1"
+    date: "2026-02-17"
+    summary: "First published"
 ---
 
-i don't trust public benchmarks. so i ran my own.
+One model asked Claude Code to build a framework for comparing experiments, run a statistical test, and figure out whether behavior had drifted over time. Another asked it to add a few fields to a report and run the tests. Claude finished the second assignment in about a minute.
 
-![science vibes](https://media.giphy.com/media/HUplkVCPY7jTW/giphy.gif)
+I’d set out to find the best model for writing instructions. Reading those assignments side by side, I started to wonder how much of the job was knowing where to stop.
 
-## context
-
-i have an autonomous coding loop. the short version:
+In my setup, the first model reads one item from the backlog and writes instructions for Claude Code. Claude has one run to finish the task. If the instructions turn one job into three, Claude still gets one run.
 
 ```mermaid
 flowchart LR
@@ -23,80 +30,42 @@ flowchart LR
     D -->|"timeout"| F["fail"]
 ```
 
-a task comes in from a backlog. a **formulation model** reads it and writes a detailed instruction. what to build, which files, what success looks like. then claude code executes that instruction. same executor every time.
+I call the one writing instructions the *formulation model*. For this experiment I varied that model through OpenRouter and kept Claude Code in charge of implementation.
 
-the question: which formulation model actually produces instructions that lead to working code?
+## What the report shows
 
-## the test
+For each task I picked the instruction writer at random. I counted a success when Claude finished the work, created the expected files, and passed the tests.
 
-5 models on openrouter, randomly assigned per cycle:
+I recorded 52 cycles in total. The five models in the table account for **41 attempts**, so those are the only ones I can compare here.
 
-```
-minimax/minimax-m2.5
-z-ai/glm-5
-qwen/qwen3-coder-next
-qwen/qwen3.5-plus-02-15
-moonshotai/kimi-k2.5
-```
-
-success = claude code finishes the task, tests pass, files created. failure = incomplete work or errors.
-
-52 active cycles.
-
-## raw results
-
-| model | cycles | successes | rate |
-|-------|--------|-----------|------|
-| minimax/minimax-m2.5 | 6 | 5 | **83.3%** |
-| z-ai/glm-5 | 9 | 7 | **77.8%** |
-| qwen/qwen3-coder-next | 13 | 10 | **76.9%** |
+| Model | Attempts | Successes | Rate |
+| --- | ---: | ---: | ---: |
+| minimax/minimax-m2.5 | 6 | 5 | 83.3% |
+| z-ai/glm-5 | 9 | 7 | 77.8% |
+| qwen/qwen3-coder-next | 13 | 10 | 76.9% |
 | qwen/qwen3.5-plus-02-15 | 6 | 3 | 50.0% |
 | moonshotai/kimi-k2.5 | 7 | 3 | 42.9% |
 
-from the validation report i built to track this:
+I wouldn’t put much weight on the order of the first three. One more failure for MiniMax would have put it behind both GLM and Qwen Coder. What got me reading the instructions was the gap between the two Qwen models and how often Kimi’s runs ended with work still to do.
 
-```
-============================================================
-  formulation model performance
-============================================================
+## What fit in a single run
 
-  model                                    attempts  success     rate
-  ---------------------------------------- -------- -------- --------
-  minimax/minimax-m2.5                            6        5    83.3%
-  z-ai/glm-5                                      9        7    77.8%
-  qwen/qwen3-coder-next                          13       10    76.9%
-  qwen/qwen3.5-plus-02-15                         6        3    50.0%
-  moonshotai/kimi-k2.5                             7        3    42.9%
-```
+Here’s the kind of assignment Kimi would write.
 
-top 3 clustered at 77-83%. then a gap. then the bottom half.
+> implement a fisher's exact test for statistical significance, build a comprehensive a/b validation framework with multiple dimensions of analysis, add cosine similarity for behavioral drift detection...
 
-## why kimi failed
+I can see the appeal of all three ideas. I can also see three separate backlog items. Compare that with the MiniMax instruction that led to the one-minute run.
 
-this is the interesting part. kimi isn't dumb. it's too ambitious.
+> add these fields to metrics.py. update the report. write tests. run pytest.
 
-here's what kimi would formulate:
+Qwen Coder also tended to give Claude tighter instructions than Qwen Plus. My hunch is that the better runs owed a lot to how much work the first model left out. With six to thirteen attempts per model and different tasks in the mix, I can’t isolate the effect of scope from task difficulty. Give Kimi several steps or a longer run and I might make a different choice.
 
-> "implement a fisher's exact test for statistical significance, build a comprehensive a/b validation framework with multiple dimensions of analysis, add cosine similarity for behavioral drift detection..."
+## What I kept
 
-meanwhile minimax would write:
-
-> "add these fields to metrics.py. update the report. write tests. run pytest."
-
-done in 60 seconds.
-
-**over-specification kills.** claude code is smart enough to figure out details. it needs direction and a realistic scope, not a research paper. the bigger thinking models need room to breathe. kimi's formulations were genuinely thoughtful but the scope was too large for a single execution cycle.
-
-## qwen3.5-plus vs qwen3-coder-next
-
-same model family. 27-point gap. the "plus" adds verbosity that doesn't help. the coder variant is more focused, writes tighter instructions.
-
-## what i did with this
-
-trimmed to the top 3:
+For this particular loop I kept the three models that finished most consistently.
 
 ```python
-# tested via a/b (2026-02-17, 52 cycles).
+# 2026-02-17. The five models compared here account for 41 attempts.
 # top 3: minimax 83%, glm-5 78%, qwen3-coder 77%.
 # dropped: kimi (43%), qwen3.5-plus (50%).
 DEFAULT_FORMULATION_MODELS = [
@@ -106,7 +75,7 @@ DEFAULT_FORMULATION_MODELS = [
 ]
 ```
 
-added a `--model` flag so i can a/b test new models later without editing code:
+I also added a `--model` flag so I can try a new model against the ones I use without changing the code.
 
 ```bash
 # pin to one model
@@ -116,14 +85,8 @@ my-loop --autonomy --model minimax/minimax-m2.5
 my-loop --autonomy --model z-ai/glm-5 --model qwen/qwen3-coder-next
 ```
 
-## limitations
+To test my hunch, I’d give each model the same set of tasks twice. On the second pass I’d ask for the smallest change Claude could finish and test in one run. Then I’d look at which jobs got finished, and whether the smaller changes still solved the original problem.
 
-- sample sizes are small. 6-13 cycles per model. directional, not statistically significant.
-- all cycles ran against the same task pool. different tasks might shuffle the rankings.
-- the bigger thinking models might perform better with longer execution windows or multi-step task decomposition. this test measured single-shot formulation quality only.
-
-## the point
-
-run your own benchmarks on your own workload. takes a few hours. the results will contradict the leaderboards because leaderboards measure capability and you care about reliability in context.
-
-for instruction-writing, concise wins. brevity is an asset. could be different for your use case.
+<Updated date="2026-12-17T13:40:00-06:00">
+**v1.1** Clarified how many attempts the [results table](#what-the-report-shows) covers and what I could infer from them.
+</Updated>

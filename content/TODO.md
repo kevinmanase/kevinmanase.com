@@ -44,5 +44,4 @@
 - Posts should backlink to each other
 - Overview posts link to deep dives
 - Deep dives link back to overview
-- Use Mermaid for workflows, GIFs for vibes
-- Messy > polished, but not convoluted
+- Follow the [writing guide](../CLAUDE.md#writing-style). Make the point clear early and carry one example through to the outcome.

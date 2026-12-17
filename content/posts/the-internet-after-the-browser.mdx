@@ -1,129 +1,60 @@
 ---
-title: "The Internet After the Browser"
-description: "Browsers standardized software for humans. They are the wrong long-term abstraction for agents."
+title: "Can my agent find someone to mow the lawn?"
+description: "My agent can find ten lawn services online. Getting a firm offer for Thursday takes a different kind of conversation."
 date: "2026-04-09"
 created: "2026-04-09"
-updated: "2026-04-09"
+updated: "2026-12-17T13:40:00-06:00"
 tags: ["agents", "web", "protocols", "ai", "internet"]
 published: true
+changelog:
+  - version: "1.1"
+    date: "2026-12-17T13:40:00-06:00"
+    summary: "Followed the lawn care example from the first search to a possible booking."
+  - version: "1"
+    date: "2026-04-09"
+    summary: "First published"
 ---
 
-I spend a lot of time thinking about agents inside the software development loop. The more interesting question is what happens when those agents leave the editor and meet the broader internet.
+Suppose I ask my agent to find someone to mow the lawn next week. I can spend between $50 and $100, and I care more about someone showing up when they say they will than getting the earliest slot.
 
-Right now, the default answer is simple: they use browsers. They search, click, scrape, crawl, and submit forms.
+I can picture the agent opening ten browser tabs and coming back with a beautifully organized list of lawn services. I’d much rather get one message. “They can do Thursday for $85. Want me to book it?”
 
-That works. But it is still a retrofit.
+The gap between those two results is why I think businesses will need a simple way to tell an agent what they can offer, how to ask for it, and when a request becomes a commitment.
 
-The browser is one of the great interfaces in computing. It standardized how humans reach software. But agents are not humans. They do not need tabs, layouts, buttons, cookie banners, or navigation chrome. They need direct access to resources.
+## What a lawn service could publish
 
-If agents are going to do real work on our behalf, the browser cannot be the long-term interface. At best, it is a compatibility layer between the internet we have and the one that is coming.
+Say one company lists a starting price of $50. I still need to know what it charges for a yard my size. Another serves my city but doesn’t list the neighborhoods it covers. A third lets me pick Thursday on a form.
 
-## Browsers Are for People
+That last one is tricky. Have I booked Thursday, or have I told someone I’d *prefer* Thursday if they happen to have an opening?
 
-A website is optimized for human consumption: layout, navigation, branding, forms, search engine discovery, logins, subscriptions, and all the UI wrapped around them.
+I’d probably pick up the phone. An agent can read every word on the page and still be left guessing if the company never says what picking a date means.
 
-That is all useful. But it is presentation.
+Now imagine the lawn service has a stable address like `&kevinslawnmowing`. Anyone looking it up can get the service area, typical prices, scheduling rules, references or reviews, and the details the owner needs to give a quote. Alongside that information is a standard way to send an inquiry.
 
-When an agent uses a website, it is not interacting with the underlying resource in its native form. It is interpreting a human-facing wrapper around it.
+Most of that information changes so rarely the owner could maintain it by hand. They could still answer new requests personally. A small business ought to be able to take part in this version of the internet without buying an AI assistant of its own.
 
-That distinction matters. Scraping HTML, inferring intent from page copy, and reverse-engineering flows from buttons is clever engineering, but it is still reverse engineering.
+## Asking for a quote
 
-If every meaningful agent workflow starts with "open a page and figure out what the designer meant," we are building the future on the wrong layer.
+With those details available, my agent could rule out companies that don’t serve the neighborhood before sharing anything more specific about my home. It could ask me for the missing information the remaining providers need and, with my permission, request quotes.
 
-## The Browser Is a Compatibility Layer
+Imagine two replies. One company estimates $60 but can’t confirm a day. Another offers Thursday for $85 and has a history of showing up on schedule. Given what I said about reliability, I’d expect the agent to recommend the second company and explain why it passed on the lower price.
 
-This is the part I keep coming back to: browsers are not the destination for agents. They are the bridge.
+I’d also expect it to know when to stop. Asking for a quote and agreeing to pay $85 are different commitments. The service needs to make that difference explicit, and I need a way to control which commitments an agent can make for me.
 
-They matter because the internet is full of systems that only expose themselves through human interfaces. For a while, agents will need to use them the way RPA tools did: open the page, imitate the user, and hope the surface is stable enough to survive automation.
+That last step is where a machine-readable price list starts to look like a protocol. Both sides need to know who’s asking, which actions are available, and whether a request is pending, confirmed, or declined.
 
-But that should feel temporary, because it is.
+## Where the browser fits
 
-The long-term shape is not better scraping. It is direct, structured surfaces built for machine interaction first and human interfaces second.
+I’d still open the website to look at photos of the company’s work. The browser is wonderful at letting me wander around, compare, and notice things I hadn’t thought to ask about. It also gives agents a way to work with the huge number of services that only have a website today.
 
-That does not mean websites disappear. It means the website stops being the only serious interface.
+What I hope changes is how much we expect an agent to learn from the design of that website. Moving a button or renaming a form field shouldn’t break the way two systems ask each other whether Thursday is available.
 
-## What Comes After the Browser
+You can see some of the work starting in the [Agent2Agent protocol](https://github.com/a2aproject/A2A). Google launched it in 2025 and later contributed it to a Linux Foundation project. It deals with how agents discover one another’s capabilities and keep track of tasks as they change hands. A lawn service could use something far simpler, but the questions about discovery and state are familiar.
 
-An agent-native surface does not need to look like a website at all.
+That’s the question that interests me in our work at [The & Company](https://and.com). How little would the owner of that lawn service have to set up for my agent to bring me an offer I could accept?
 
-At minimum, it should expose durable information about a resource, a direct way to make requests, and clear rules for what an agent can and cannot do. On higher-trust actions, it will also need stronger identity, permissions, and approval models. But those are downstream of the more basic shift.
+I’d be happy if the owner could keep using the same calendar, answer a question about my yard, and get back to mowing. When I say yes to Thursday, I want it to mean the same thing to both of us.
 
-The basic shift is this: agents should be talking to systems, not reading pixels.
-
-Once you have that, a resource becomes something more than a page. It becomes something another system can actually work with.
-
-## Not Everything Needs a Full Agent
-
-This matters because people sometimes hear "agent-native" and imagine every business needing an elaborate autonomous assistant.
-
-I do not think that is the right mental model.
-
-Some resources will absolutely have rich agents behind them. Others will not need much dynamic behavior at all.
-
-A local lawn care business is a good example. Most of what a customer or agent needs to know is relatively static: service area, pricing range, availability rules, intake questions, contact preferences, and proof of work or reviews.
-
-Today that lives on a website, maybe with a phone number or a contact form. Tomorrow it may be something closer to `&kevinslawnmowing`: a stable, agent-facing resource with structured information and a direct way to inquire.
-
-In a world after the browser, that same business could expose a structured surface and a communication channel. It would not need to look like a chatbot. It would not need to simulate a human conversation unless that was actually useful. It would simply need to be reachable in a standard way.
-
-Some resources will be little more than well-scoped information plus an inquiry endpoint. That is still enough to be useful.
-
-In that sense, a lot of agent-facing infrastructure will feel more like structured public memory than a dynamic application. Much of the information can be public and durable. The difference is that it is presented for machine understanding first, with human interfaces layered on top when needed.
-
-## What the Experience Looks Like
-
-The easiest way to see the value is through a simple example.
-
-Say I tell my agent: I need someone to mow my lawn next week. My budget is between $50 and $100. I care about reliability more than speed.
-
-A useful system should look something like this:
-
-1. My agent understands the request and the relevant preferences.
-2. It reaches out to multiple lawn care resources or provider agents.
-3. Those resources respond with structured availability, pricing, constraints, and confidence.
-4. My agent compares the options against my budget and preferences.
-5. I get back one or two strong recommendations instead of a pile of tabs.
-
-That flow is very different from "search Google, open ten sites, scrape their pages, find a form, guess what to submit, and hope the result is useful."
-
-The current web can approximate that with enough automation.
-
-But again, that is retrofit.
-
-The better model is direct interaction with the resource itself, with the browser falling back to a secondary role instead of being the default transport.
-
-## This Is Bigger Than Automation
-
-The real shift here is not just convenience.
-
-It is that the internet starts to look less like a collection of pages and more like a network of accessible resources.
-
-Some of those resources will belong to people. Some to organizations. Some to software products. Some to local businesses. Some to knowledge bases. Some to marketplaces.
-
-The human-facing website does not disappear. It remains important. But it stops being the only serious surface.
-
-That is why I think "agents browsing the web" is an intermediate phase, not the destination. It is a bridge from a human-native internet to an agent-native one.
-
-Scrapers, crawlers, and browser automation will still matter for a long time. They will be the compatibility layer for the old world.
-
-But the new world will increasingly expose itself directly.
-
-## Why This Matters Now
-
-We already spend a lot of time talking about model quality, agent memory, and tool use. Those are useful conversations. But they mostly focus on what happens inside a single runtime.
-
-The next question is what happens between agents and the outside world.
-
-If agents are going to be first-class actors, they need first-class ways to interact with first-class resources. Otherwise we are asking them to do serious work through surfaces that were never designed for them.
-
-That is the opportunity I see.
-
-Not just better agent wrappers. Not just smarter browser automation. A new standard surface for discovery, communication, and action.
-
-You can already see early signs of this shift in the open. Google's [Agent2Agent protocol](https://github.com/a2aproject/A2A), launched in 2025 and later contributed into a Linux Foundation project, is directionally right. It treats agent interoperability as protocol work: capability discovery, task and state management, user experience negotiation, and secure collaboration. In other words, serious people are already building for a world where agents talk to systems and to each other more directly.
-
-Most people will not care about that yet, because protocols are boring until they suddenly are not. That is fine. The browser was also infrastructure before it became the default interface to modern software. The important part is not whether A2A is the final answer. It is that the industry has started admitting the browser is not the final answer either.
-
-The tooling is still rough. The patterns are still emerging. But the direction feels obvious: agents will need something more native than the browser, and the systems that enable that cleanly will matter.
-
-That is the future I believe we are building toward. And it is a big part of why I think we at [The & Company](https://and.com) are working on the right things.
+<Updated date="2026-12-17T13:40:00-06:00">
+**v1.1** Followed the [lawn care example](#what-a-lawn-service-could-publish) from the first search to a possible booking.
+</Updated>

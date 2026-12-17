@@ -1,12 +1,15 @@
 ---
-title: "handoff: the deliberate context reset"
-description: "when your ai coding assistant's context window fills up, it's already too late. the /handoff slash command creates a structured HANDOFF.md file. a compass for the next fresh session."
+title: "What I leave for the next Claude Code session"
+description: "A short handoff keeps the next session from spending another hour on an approach we already ruled out."
 date: "2026-01-27"
 created: "2026-01-27"
-updated: "2026-01-28"
+updated: "2026-12-17T13:40:00-06:00"
 tags: ["claude-code", "ai-coding", "context-management", "slash-commands", "ai-agents", "developer-tools", "workflow", "llm", "coding-assistant", "hooks"]
 published: true
 changelog:
+  - version: "2.2"
+    date: "2026-12-17T13:40:00-06:00"
+    summary: "Used the client lookup to show what I save by hand and what the hooks automate."
   - version: "2.1"
     date: "2026-01-28"
     summary: "Added approach comparison rationale (why ours won)"
@@ -18,128 +21,32 @@ changelog:
     summary: "Original manual /handoff command"
 ---
 
-part of [my ai coding workflow](/posts/the-system). this is how i manage context across sessions without losing momentum.
+The easiest way to lose an hour tomorrow is to forget why you ruled something out today.
 
-![passing the baton](https://media3.giphy.com/media/v1.Y2lkPTc5MGI3NjExdWI2cm84bXg0MDMxdGVvM28wOHkyYjlsbXowam5xN2gzcHV5MnV5ciZlcD12MV9pbnRlcm5hbF9naWZfYnlfaWQmY3Q9Zw/glqdZPHSpcMNTbhCxs/giphy.gif)
+Git can tell me which files changed, and I can rerun the tests. What I have a harder time recovering is the sentence that explains why an approach that still looks perfectly reasonable won’t work.
 
-<Updated date="2026-01-28">
-**v2**: this post now covers automated handoffs using Claude Code hooks. the manual approach still works, but hooks make it seamless. skip to [the automated way](#v2-the-automated-way) if you want the new hotness.
-</Updated>
+For a while I kept Claude Code sessions open to hang on to details like that. By the time a conversation reached 90,000 tokens, Claude would sometimes bring up a bug we’d fixed hours ago. The decisions I cared about were getting buried in the conversation I’d kept to preserve them.
 
-before building this, i tested three approaches to session continuity:
-
-1. **claude's built-in `/compact`** - summarizes conversation in-memory
-2. **[humanlayer's](https://humanlayer.dev) `/resume_handoff`** - comprehensive ticket-based handoff system
-3. **our custom `/handoff`** - lightweight file-based handoffs with hooks
-
-our approach won. here's why.
-
-## the comparison
-
-| Approach | Persistence | Auto-load | Validation | Task Sync | Complexity |
-|----------|-------------|-----------|------------|-----------|------------|
-| `/compact` | In-memory | N/A | None | No | None |
-| HumanLayer | File | Via CLI | Heavy | TodoWrite | High |
-| **Ours** | File | Via hooks | Light | TaskList | Medium |
-
-### `/compact` (6/10)
-
-claude's built-in summarization. great for mid-session context management when you're hitting the context window limit.
-
-**the problem:** it's ephemeral. gone when you close the terminal. no cross-session continuity. you start tomorrow re-explaining everything.
-
-### humanlayer's `/resume_handoff` (7/10)
-
-impressive system from [humanlayer.dev](https://humanlayer.dev). ticket-based organization (`ENG-XXXX`), parallel verification tasks, heavy state validation, TodoWrite integration.
-
-**the problem:** requires their CLI (`humanlayer thoughts sync`). assumes enterprise workflows with ticket systems. the validation process is multi-step and heavy. overkill for solo/small team projects.
-
-### our `/handoff` + `/resume` (8/10)
-
-the sweet spot:
-- **persistent files** - survives session boundaries
-- **native hooks** - no external CLI dependencies
-- **TaskList integration** - works with Claude Code's task system
-- **light validation** - checks state without blocking
-- **brief by design** - "compass, not novel" (~100-150 lines)
-- **git-aware** - gathers actual repo state (branch, recent commits, changed files)
-- **human-readable** - review/edit before next session
-
-we borrowed the `thoughts/` directory structure from humanlayer (great idea) and kept everything else native to claude code.
-
-### why ours won
-
-1. **light enough to actually use** — heavy systems get abandoned
-2. **structured enough to be useful** — template ensures nothing critical is missed
-3. **persistent without infrastructure** — just files, no external services
-4. **git-aware and project-specific** — knows about branches, commits, changed files
-5. **native to claude code** — uses hooks, TaskList, no external dependencies
-
----
-
-## context is king
-
-everything an ai assistant does well, it does because of context. the CLAUDE.md file, the conversation history, the files it's read, the errors it's seen.. all of it compounds into understanding.
-
-a fresh claude session knows nothing about your project. it's starting from scratch. but a claude session 50k tokens deep knows:
-
-- your architectural decisions
-- the bugs you've already fixed
-- the patterns you prefer
-- why that weird function exists
-- what you tried that didn't work
-
-that context is gold. it's the difference between "let me read through everything to understand" and "i know exactly where this goes."
-
-## the problem: context pollution
-
-but context isn't free. every message adds tokens. every file read, every error, every "let me try that again".. it all accumulates.
-
-and here's the thing: **polluted context is worse than no context.**
-
-when your session is full of:
-- failed approaches that led nowhere
-- long stack traces from early debugging
-- files you read but didn't need
-- tangent conversations about things you decided not to do
-
-..claude has to wade through all of it to find what matters. the signal-to-noise ratio tanks.
-
-at 90k tokens, you notice it. responses get slower. claude starts referencing things you fixed hours ago. it forgets the current direction.
-
-## the compaction trap
-
-claude code has automatic compaction. it summarizes older context when you're running out of room. sounds great in theory.
-
-but by the time compaction kicks in, you've already lost. the summarization is lossy. nuance disappears. that subtle reason you didn't use redis? gone. the edge case in the cypher query? compressed away.
-
-the conversation *feels* continuous but the understanding has holes.
-
-worse: you don't notice until you hit a wall. "wait, we already discussed this" becomes "why doesn't it remember?"
-
-## the solution: deliberate handoff
-
-instead of letting context degrade, i create a deliberate checkpoint. the `/handoff` command generates a handoff file. a compass for the next fresh session.
-
-it's not a transcript. it's not a summary. it's **actionable context**. exactly what the next session needs to continue the work.
+Now I run `/handoff` while I can still explain where we are. Claude writes a short file with what worked, what to avoid, and where to start tomorrow. I read it before I close the session.
 
 ```mermaid
 flowchart LR
-    A["Session 1<br/>(90k tokens)"] --> B["/handoff"]
+    A["Session 1<br/>(before compaction)"] --> B["/handoff"]
     B --> C["handoff file"]
     C --> D["/clear"]
-    D --> E["Fresh Session<br/>(0 tokens)"]
+    D --> E["Fresh Session<br/>(clean context)"]
     E --> F["Read handoff"]
     F --> G["Continue work"]
 ```
 
-the key insight: **start a fresh session with perfect context, instead of continuing a degraded one.**
+## Where to pick up the client lookup
 
-## what's in a handoff
+Say I’ve finished the regional client query for Dunder Mifflin Infinity. We’ve got 29 tests passing. Tomorrow I want to add two fields to the client record. Here’s what I’d leave for the next session.
 
-the structure is designed for quick parsing:
+<details>
+<summary>Read the client lookup handoff</summary>
 
-```markdown
+````markdown
 # Handoff: Client Lookup Enhancement
 
 > **Date:** 2026-01-27
@@ -178,65 +85,43 @@ Implementing regional client lookup to replace keyword-based search.
 ---
 
 ## Gotchas
-1. **SQL ON CONFLICT** must come immediately after INSERT
+1. Check the ON CONFLICT clause in the INSERT statement
 2. **DateTime** needs conversion: `dt.isoformat()`
 
 ---
 
 ## Quick Commands
-\`\`\`bash
+```bash
 uv run pytest tests/services/test_sales.py -v
-\`\`\`
+```
 
 ---
 
 ## References
-- [Story 3.17](link) - Client query (DONE)
-- [Story 5.5](link) - Regional lookup + filtering
-```
+- Story 3.17 - Client query (DONE)
+- Story 5.5 - Regional lookup + filtering
+````
 
-## why this works
+</details>
 
-### 1. just completed
+“Continue working on client lookup” would send the next session back through the whole feature. “Add `region` and `notes`” gives it a reason to open the schema and the sales service. It can run the test command to check the starting point before it changes anything.
 
-not everything you did. just what matters for continuity. the next session doesn't need to know about the 4 approaches you tried that failed. it needs to know what succeeded.
+I pay special attention to the gotchas. If I spent twenty minutes finding the right place to convert a datetime, I want to spend ten seconds writing that down. I can leave the stack traces behind.
 
-### 2. key files changed
+## Why I settled on a file
 
-a table, not prose. the next session can immediately read these files and have the context it needs.
+I tried Claude’s `/compact` for long conversations. It was convenient when I wanted to keep going in the same session, but I also wanted an editable record I could open tomorrow and check against the repo.
 
-### 3. next up
+I borrowed the `thoughts/` directory from [HumanLayer’s handoff system](https://humanlayer.dev). It gave me a place to keep those notes without needing the full ticket and sync setup. For a small project, checking the file against Git and the task list was enough.
 
-the specific task to continue. not "keep working on the feature". the exact next step. "add `reason` and `raw_text` fields to SIGNALS edge."
+I usually write a handoff around 60,000 to 70,000 tokens in a long session, before switching features, or at the end of the day. If we’ve spent an hour going down the wrong path, I’ll do it sooner. That’s when the reason we changed course is easiest to write down.
 
-### 4. starting point
+## v1: The manual way
 
-line numbers, file paths, exact commands. eliminates the "where was i?" phase.
+My first version was a command in `.claude/commands/handoff.md`. It wrote one file at the root of the repo.
 
-### 5. gotchas
-
-this is the secret sauce. every session discovers things: syntax quirks, api behaviors, debugging tricks. without this section, the next session rediscovers them.
-
-"cypher ON CREATE SET must come immediately after MERGE". this took 20 minutes to figure out. the next session gets it in one line.
-
-### 6. quick commands
-
-copy-paste ready. no "how do i run the tests again?"
-
-## when to handoff
-
-i use `/handoff` when:
-
-- **i'm at 60-70k tokens.** well before automatic compaction
-- **i'm switching tasks.** different feature, different mental model
-- **i'm ending for the day.** tomorrow is a fresh session anyway
-- **the conversation got messy.** lots of backtracking, dead ends, tangents
-
-the goal is to handoff while you still have good context, not after it's degraded.
-
-## v1: the manual way
-
-the original `/handoff` command lives at `.claude/commands/handoff.md`:
+<details>
+<summary>See the original /handoff command</summary>
 
 ```markdown
 # Handoff
@@ -245,7 +130,7 @@ Generate a concise handoff document for the next Claude session.
 
 ## Instructions
 
-Create or update `HANDOFF.md` at the repo root with a brief compass:
+Create or update `HANDOFF.md` at the repo root for the next session:
 
 1. **Gather context** by running:
    - `git status` - uncommitted changes
@@ -262,34 +147,33 @@ Create or update `HANDOFF.md` at the repo root with a brief compass:
    - quick commands (copy-paste ready)
    - references (links to docs)
 
-3. **Keep it short.** compass, not novel. ~100-150 lines max.
+3. **Keep it short.** Aim for at most 100–150 lines.
 
 4. **Be specific.** exact file paths, line numbers, working commands.
 
 5. **Report back** with a one-liner to start the next session.
 ```
 
-the key instruction: "this is a compass, not a novel."
+</details>
 
-this works. but it has a fatal flaw: you have to remember to use it. and i never did. sessions would end, context would vanish, and i'd start the next day re-explaining the same architecture decisions.
+I could run `/handoff` before leaving, then open a new session with “Read HANDOFF.md and pick up the next task.” That worked when I remembered both steps. I wanted the file to show up on its own the next morning, and I wanted to keep earlier handoffs around in case I needed to retrace a decision.
 
-## v2: the automated way
+## v2: The automated way
 
-the fix: Claude Code hooks. three events you can tap into:
+I changed `/handoff` to write a timestamped file under `thoughts/handoffs/` and point `thoughts/CURRENT.md` at it. A startup hook looks for that link and prints a recent handoff into the new session. That’s the part I automated. I still run the command to have Claude write the file while we’re in the conversation.
 
-| Hook | When It Fires |
-|------|---------------|
-| `SessionStart` | When you run `claude` |
-| `SessionEnd` | When you exit (Ctrl+C, `/exit`) |
-| `PreCompact` | Before auto-compact triggers |
+Here’s what it looks like when I save one.
 
-hooks run shell scripts. they can output text that claude sees. but here's the key insight: **hooks can't access conversation context**. they're just shell scripts.
+![handoff save output](/screenshots/handoff-save.png)
 
-so the architecture is:
-- **hooks** handle automation (triggers, reminders, loading files)
-- **claude** generates the actual handoff content via `/handoff`
+And here’s a fresh session loading it.
 
-### the thoughts/ directory
+![handoff auto-loading on session start](/screenshots/handoff-autoload.png)
+
+I keep the [plan and research](/posts/multi-llm-plan-critique) in the same directory so the handoff can point to the longer documents.
+
+<details>
+<summary>See the directory structure</summary>
 
 ```
 thoughts/
@@ -302,21 +186,22 @@ thoughts/
 └── scratch/            # Temporary files (gitignored)
 ```
 
-the `CURRENT.md` symlink is the magic. it points to whatever you're working on. hooks check this file.
+</details>
 
-why a whole directory structure?
+### Setting up the hooks
 
-**handoffs/** - timestamped snapshots. you can grep through old ones when you forget how you solved something three weeks ago.
+I create the directories and keep temporary output out of Git.
 
-**plans/** - longer implementation plans that span multiple sessions. the handoff references the plan, doesn't duplicate it.
+```bash
+mkdir -p thoughts/{handoffs,plans,research,scratch}
+echo "*" > thoughts/scratch/.gitignore
+echo "!.gitignore" >> thoughts/scratch/.gitignore
+```
 
-**research/** - notes from exploring APIs, reading docs. context that's useful but too verbose for a handoff.
+Then I add these entries to `.claude/settings.json` and put the two executable scripts below in `.claude/hooks/`.
 
-**scratch/** - gitignored. temporary files, test outputs.
-
-### the hooks configuration
-
-in `.claude/settings.json`:
+<details>
+<summary>Show the Claude Code hook configuration</summary>
 
 ```json
 {
@@ -358,7 +243,14 @@ in `.claude/settings.json`:
 }
 ```
 
+</details>
+
 ### load-handoff.sh
+
+The startup script checks for a handoff less than 24 hours old. If I’ve been away longer than that, I can still open an older file in `thoughts/handoffs/` myself.
+
+<details>
+<summary>Show the script that loads the latest handoff</summary>
 
 ```bash
 #!/bin/bash
@@ -391,7 +283,11 @@ fi
 exit 0
 ```
 
+</details>
+
 ### save-handoff.sh
+
+Despite the name, this script only prints a reminder. I attached it to `SessionEnd` and `PreCompact`. It can’t recover a decision I never wrote down, and I wouldn’t wait for an exit hook to save work I care about.
 
 ```bash
 #!/bin/bash
@@ -403,101 +299,14 @@ echo "This will save your context to thoughts/CURRENT.md"
 echo ""
 ```
 
-simple. the script just reminds you. claude does the actual work.
+To use this version, remember to change the destination in the original command and have it update the `CURRENT.md` link each time. The loader won’t find a file left at the repo root.
 
-### how it works end-to-end
+## The next morning
 
-**session 1: working on signal migration**
-1. do work for 2 hours
-2. get tired, run `/handoff`
-3. claude creates `thoughts/handoffs/2026-01-28_14-30_signal-migration.md`
-4. claude symlinks to `thoughts/CURRENT.md`
-5. exit session
+I check the branch, look at what changed since the handoff, and rerun the command in the file. If the tests still pass, I can go straight to the two fields we meant to add. When the patch is ready, I use [`/vibe-check`](/posts/vibecheck) to compare it with the plan.
 
-**session 2: next morning**
-1. run `claude` in the project
-2. `load-handoff.sh` fires, outputs the handoff content
-3. claude sees: "=== RESUMING FROM HANDOFF ===" + full context
-4. claude reads the context, picks up where we left off
-5. first message: "I see we were migrating signals to Firestore. Want to continue?"
+This is the part of [my workflow](/posts/the-system) I appreciate most when I’m tired. I can leave a sentence for tomorrow, close the terminal, and trust myself to remember what it meant.
 
-**session 3: forgot to handoff, auto-compact triggers**
-1. working for a while, context gets long
-2. claude's auto-compact is about to trigger
-3. `save-handoff.sh` fires: "If you have important context, run /handoff before exiting"
-4. i see the warning, run `/handoff`
-5. context saved before compact wipes it
-
-### what it looks like
-
-**running `/handoff`:**
-
-![handoff save output](/screenshots/handoff-save.png)
-
-compact summary. shows where the file was saved and what's next.
-
-**starting a fresh session (or `/clear`):**
-
-![handoff auto-loading on session start](/screenshots/handoff-autoload.png)
-
-the hook fires before you type anything. full context restored. this is the magic.
-
-## v1 vs v2
-
-| Feature | v1 manual | v2 hooks |
-|---------|-----------|----------|
-| Persistence | File | File |
-| Cross-session | Yes | Yes |
-| Auto-load | No | Yes |
-| Reminder before exit | No | Yes |
-| PreCompact warning | No | Yes |
-| Directory structure | Single file | thoughts/ |
-
-v1 works but requires discipline. v2 is the same thing, automated.
-
-## try it
-
-### v1 (manual)
-
-1. add the `/handoff` command to `.claude/commands/handoff.md`
-2. run `/handoff` before ending sessions
-3. start new sessions with "Read HANDOFF.md then [task]"
-
-### v2 (automated)
-
-1. create the directory structure:
-```bash
-mkdir -p thoughts/{handoffs,plans,research,scratch}
-echo "*" > thoughts/scratch/.gitignore
-echo "!.gitignore" >> thoughts/scratch/.gitignore
-```
-
-2. add hooks to `.claude/settings.json` (see above)
-
-3. create the hook scripts in `.claude/hooks/`
-
-4. update `/handoff` command to write to `thoughts/handoffs/` and symlink `CURRENT.md`
-
-5. actually use it. the hooks will remind you.
-
-## the mental model
-
-think of sessions like relay races:
-
-**without handoff:** each runner starts from the beginning of the track, getting more tired as they run longer distances. by the end, they're stumbling.
-
-**with handoff:** each runner starts fresh, but exactly where the last one stopped. the baton carries the context.
-
-the context window isn't a limitation to fight against. it's a signal to work with. when it starts filling up, that's not a problem. it's a prompt to checkpoint and reset.
-
-## related
-
-- [my ai coding workflow](/posts/the-system). the full system
-- [vibecheck](/posts/vibecheck). auditing implementation against the plan
-- [multi-llm plan critique](/posts/multi-llm-plan-critique). pre-implementation validation
-
----
-
-the difference between "i should do this" and "this happens automatically" is the difference between good intentions and actual behavior change. hooks bridge that gap.
-
-context is king. but a king that's exhausted and confused isn't ruling anything. give your next session a fresh start with perfect context. that's the handoff.
+<Updated date="2026-12-17T13:40:00-06:00">
+**v2.2** Used the [client lookup](#where-to-pick-up-the-client-lookup) to show what I save by hand and what the hooks automate.
+</Updated>

@@ -1,40 +1,73 @@
 ---
-title: "enforcing test-first development with claude code hooks"
-description: "a bash script that blocks implementation plans until they include test files. no tests, no code."
+title: "Why I ask Claude to plan the tests first"
+description: "My Claude Code hook sends plans back when they leave out test files. A collection with no creator shows why I still need to read the tests."
 date: "2026-01-15"
+created: "2026-01-15"
+updated: "2026-12-17T13:40:00-06:00"
 tags: ["testing", "claude-code", "hooks", "tdd"]
 published: true
+changelog:
+  - version: "1.1"
+    date: "2026-12-17T13:40:00-06:00"
+    summary: "Clarified when the validator blocks a plan and when it only warns."
+  - version: "1"
+    date: "2026-01-15"
+    summary: "First published"
 ---
 
-part of [my ai coding workflow](/posts/the-system).
+At 4:25 one afternoon, Claude finished planning a feature without mentioning a single test file. At 4:26 it came back with five. I hadn’t typed a word.
 
-![testing gif](https://media.giphy.com/media/gw3IWyGkC0rsazTi/giphy.gif)
+I’d added a small check to Claude Code. Whenever Claude finished a plan, a Bash script looked for the test files it intended to write. If the script couldn’t find any, Claude got a chance to revise the plan before [Gemini and Codex reviewed it](/posts/multi-llm-plan-critique). You can see the whole exchange in the log.
 
-## the problem
+```
+[16:25:02] Test check result: passed: false, testFileCount: 0
+[16:25:02] BLOCKING: Test-first check failed
+[16:26:15] Test check result: passed: true, testFileCount: 5, implFileCount: 2
+[16:26:15] Test-first check PASSED - starting LLM critique
+```
 
-i'd ask for one feature. get the feature plus three more. "oh that's not bad, i actually need that." a week later: spaghetti code no one wants to touch.
+I wanted that pause because the best time to argue about what a feature should do is before anyone builds it. Asking for a test makes the question concrete.
 
-the problem wasn't the ai. i never forced it to think about tests first.
+## What the validator checks
 
-without that constraint:
-- code works until it doesn't
-- features drift from spec
-- no documentation of expected behavior
-- regressions when you touch adjacent code
+Take the collection header from [my workflow overview](/posts/the-system). A reader should see the name of the person who created a collection. If we don’t know who that was, the header should say “Anonymous.”
 
-i wanted claude to literally be unable to proceed without test files in the plan.
+I ask Claude to list the tests first. Here’s the shape of the plan I’m looking for.
 
-## the solution
+<details>
+<summary>Read the example plan for the collection header</summary>
 
-a bash script that:
-1. scans the plan for test file patterns
-2. scans for implementation file patterns
-3. checks that tests appear BEFORE implementation
-4. returns json with pass/fail and issues
+```markdown
+## User Story
+As a user, I want to see collection creators...
 
-if it fails, the [critique hook](/posts/multi-llm-plan-critique) blocks with exit code 2.
+## Acceptance Criteria
+- Creator name appears below title
+- Links to profile
+- Shows "Anonymous" if no creator
 
-## what it checks
+## Test Files
+
+### Backend (pytest)
+- tests/api/v1/test_collections.py
+
+### Frontend (vitest)
+- src/components/__tests__/CollectionHeader.test.tsx
+- src/hooks/__tests__/useCreator.test.ts
+
+## Implementation Files
+
+### Backend
+- src/app/api/v1/endpoints/collections.py
+
+### Frontend
+- src/components/CollectionHeader.tsx
+- src/hooks/useCreator.ts
+```
+
+</details>
+
+Once I see `CollectionHeader.test.tsx`, I can ask which test covers the missing creator. If all I see is a list of implementation files, it’s easy to end up discussing the API before we’ve agreed on what a reader will see.
 
 <ThemedImage
   lightSrc="/diagrams/test-first-light.png"
@@ -42,30 +75,32 @@ if it fails, the [critique hook](/posts/multi-llm-plan-critique) blocks with exi
   alt="Test-first validation flow - checks for test section, test files, ordering, and coverage ratio"
 />
 
-### test file patterns
+The script reads the plan one line at a time. It recognizes Python names like `test_collections.py`, JavaScript and TypeScript names containing `.test.` or `.spec.`, and paths under common test directories. It also looks for implementation paths under directories such as `src/`, `app/`, and `services/`.
 
-the script recognizes:
-- `test_*.py` (pytest)
-- `*_test.py` (pytest)
-- `*.test.ts` / `*.test.tsx` (vitest/jest)
-- `*.spec.ts` / `*.spec.tsx` (vitest/jest)
-- `tests/*.py`
-- `__tests__/*`
+**A plan only fails this check if the script can’t find a test file.** The script also warns me if the test heading is missing, an implementation file comes first, or the plan lists fewer than one test line for every two implementation lines. Those warnings show up in `issues` but leave `passed` set to `true`.
 
-### implementation file patterns
+## How it blocks
 
-non-test files in:
-- `src/`
-- `app/`
-- `components/`
-- `lib/`
-- `services/`
-- `api/`
-- `models/`
-- `utils/`
-- `helpers/`
+When the validator returns `passed: false`, the hook that called it writes the reason to standard error and exits with code 2. Here’s what Claude sees.
 
-## the script
+```
+TEST-FIRST VIOLATION - Plan Rejected
+
+Issues:
+- No test section found (expected '## Tests' or '## Test Files')
+- No test files listed (expected *_test.py, *.test.ts, etc.)
+
+Fix: Add test files BEFORE implementation files in your plan.
+```
+
+That’s what prompted the revision in the log. Once the second plan passed, Gemini and Codex could review it.
+
+## The script
+
+I saved this as `~/.claude/hooks/test-first-check.sh`. It reads the plan from standard input and uses `grep`, `bc`, and `jq`.
+
+<details>
+<summary>Read the full Bash validator</summary>
 
 ```bash
 #!/bin/bash
@@ -166,82 +201,12 @@ cat << EOF
 EOF
 ```
 
-## what a valid plan looks like
+</details>
 
-the hook forces plans to follow this structure:
+There’s a limit to what I can learn from counting lines. A plan can mention the same file twice, and a useful test with an unusual name might never register. The ratio here says nothing about how much code the tests exercise.
 
-```markdown
-## User Story
-As a user, I want to see collection creators...
+Before I commit, I [compare the patch with the plan](/posts/vibecheck) and open the test file. I want to see it render a collection with no creator and check that “Anonymous” appears on the screen. That’s the part the filename can’t tell me.
 
-## Acceptance Criteria
-- Creator name appears below title
-- Links to profile
-- Shows "Anonymous" if no creator
-
-## Test Files
-
-### Backend (pytest)
-- tests/api/v1/test_collections.py
-
-### Frontend (vitest)
-- src/components/__tests__/CollectionHeader.test.tsx
-- src/hooks/__tests__/useCreator.test.ts
-
-## Implementation Files
-
-### Backend
-- src/app/api/v1/endpoints/collections.py
-
-### Frontend
-- src/components/CollectionHeader.tsx
-- src/hooks/useCreator.ts
-```
-
-tests first. implementation second. no exceptions.
-
-## how it blocks
-
-when the check fails, the main hook outputs to stderr and exits with code 2:
-
-```
-TEST-FIRST VIOLATION - Plan Rejected
-
-Issues:
-- No test section found (expected '## Tests' or '## Test Files')
-- No test files listed (expected *_test.py, *.test.ts, etc.)
-
-Fix: Add test files BEFORE implementation files in your plan.
-```
-
-claude sees this and has to revise the plan before proceeding.
-
-## results
-
-from my debug logs, here's what a revision cycle looks like:
-
-```
-[16:25:02] Test check result: passed: false, testFileCount: 0
-[16:25:02] BLOCKING: Test-first check failed
-[16:26:15] Test check result: passed: true, testFileCount: 5, implFileCount: 2
-[16:26:15] Test-first check PASSED - starting LLM critique
-```
-
-first attempt: no tests, blocked. second attempt: 5 test files, proceeds to critique.
-
-## limitations
-
-- doesn't verify test content is meaningful (just that files are listed)
-- pattern matching is regex-based, could miss unusual conventions
-- doesn't check that test files actually get created during implementation
-
-the [vibecheck](/posts/vibecheck) at the end catches some of these, but it's not perfect.
-
-## related
-
-- [my ai coding workflow](/posts/the-system). the full system
-- [multi-llm plan critique](/posts/multi-llm-plan-critique). what happens after test-first passes
-
----
-
-the script is ~80 lines of bash. could be cleaner but it does the job.
+<Updated date="2026-12-17T13:40:00-06:00">
+**v1.1** Clarified when the [validator](#what-the-validator-checks) blocks a plan and when it only warns.
+</Updated>

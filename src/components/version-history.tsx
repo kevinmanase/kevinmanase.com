@@ -1,6 +1,6 @@
 "use client";
 
-import { format } from "date-fns";
+import { format, parseISO } from "date-fns";
 
 interface ChangelogEntry {
   version: string;
@@ -15,7 +15,7 @@ interface VersionHistoryProps {
 }
 
 function formatDate(dateString: string): string {
-  return format(new Date(dateString), "MMM d, yyyy");
+  return format(parseISO(dateString), "MMM d, yyyy");
 }
 
 export function VersionHistory({ created, updated, changelog }: VersionHistoryProps) {

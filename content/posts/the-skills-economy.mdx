@@ -1,109 +1,66 @@
 ---
-title: "The skills economy"
-description: "Models make intelligence cheap. Skills turn it into capability people can trust, install, and eventually buy."
+title: "Why I’d pay for the skill behind a seven-cent game"
+description: "The game cost seven cents to generate. I’d pay a lot more for a way to build the next ten and catch the mistakes I wouldn’t know to look for."
 date: "2026-08-01"
+created: "2026-08-01"
+updated: "2026-12-17T13:40:00-06:00"
 tags: ["ai", "agents", "skills", "economics"]
 published: true
+changelog:
+  - version: "1.1"
+    date: "2026-12-17T13:40:00-06:00"
+    summary: "Connected the game demo to the evidence I’d want before buying a skill."
+  - version: "1"
+    date: "2026-08-01"
+    summary: "First published"
 ---
 
-Intelligence is getting cheaper. Capability is not.
+I watched a demo of a 3D shooter that took 32 minutes and seven cents to generate. The author gave Hermes, running DeepSeek, one long prompt and got back a game you could play in a browser.
 
-A recent demo made the gap obvious. Someone gave Hermes, running DeepSeek, one long prompt for a Call of Duty-style first-person shooter. Thirty-two minutes and seven cents later, it returned a playable 3D game in one HTML file.
+Then I read the prompt. The author had already worked out how the controls should feel, what the map should look like, how enemies should behave, and even how to fit the whole thing into a single HTML file.
+
+I kept wondering what it would cost me to figure out everything that went into those seven cents.
 
 <Tweet id="2083243725447147595" />
 
-It is not a finished game. The frame rate struggles, the enemies are simple, and nobody should confuse it with a real studio release. That is not the point. The interesting part is how much specific behavior came out of a cheap model once it had a detailed procedure.
+## What would I pay for?
 
-The author shared the prompt too. It specified the aesthetic, controls, weapons, map, HUD, enemy behavior, audio, performance constraints, and even the delivery format. That prompt is still a one-off instruction, not a reusable skill. But package the procedure with examples, scripts, assets, and checks, and the difference gets small fast.
+The frame rate struggled and the enemies were simple. If I wanted to make a second game, I could copy the prompt and swap in my own map. But which parts could I safely change? How would I check that my new level ran well on the hardware I cared about?
 
-This is what I mean by the skills economy.
+Someone who’s done that work could give me a starting template, a few examples of what good behavior looks like, and a script for checking performance. Put those in a folder with instructions an agent can follow and you have a skill.
 
-## Raw intelligence is becoming the commodity
-
-For the past few years, most of the AI market has been organized around models. Which model is smartest? Which benchmark did it win? How large is its context window? How low is the token price?
-
-Those questions still matter, but they matter less each month. Models keep getting more capable. Prices keep falling. More labs reach roughly the same frontier. Access to raw intelligence spreads quickly.
-
-What remains scarce is knowing how to apply that intelligence to a real job.
-
-A model can know how to code and still build the wrong thing. It can understand accounting and still produce the wrong workbook. It can know Swift and still miss the exact simulator, accessibility, signing, and review steps needed to ship an iOS feature.
-
-A skill closes that gap. It gives an agent procedural knowledge: what to inspect, which tools to use, what order to work in, where people usually fail, and how to prove the result.
-
-A prompt says what you want.
-
-A skill teaches the agent how to get there again.
-
-That distinction is why I think skills will become one of the main ways we sell intelligence and capability.
-
-## The early market
-
-I wrote about this earlier when a few skill projects started escaping the small agent-builder corner of the internet.
+That’s the market I’m interested in. As the price of a model run falls, I’m still willing to pay someone who knows the work well enough to teach my agent how to do it.
 
 <Tweet id="2075222431711543311" />
 
-[Superpowers](https://github.com/obra/superpowers) packages an opinionated software workflow: clarify the design, write a plan, use test-driven development, dispatch focused agents, review the work, and verify before claiming completion. It does not make the underlying model smarter. It makes the model work like someone who has learned a better process.
+One of my favorite examples is Matt Pocock’s [`grill-me`](https://github.com/mattpocock/skills/blob/main/docs/productivity/grill-me.md). It interviews you about a plan one question at a time until you’ve worked through the decisions you left implicit. That’s a small intervention. If it catches a disagreement before two engineers spend a week building different things, I know what it’s worth to me.
 
-[Compound Engineering](https://github.com/EveryInc/compound-engineering-plugin) packages a different operating system for software work. Its skills cover planning, execution, simplification, review, debugging, testing, shipping, and capturing what the team learned so the next run starts ahead.
+Other projects package a longer stretch of work. [Superpowers](https://github.com/obra/superpowers) walks an agent through design, planning, tests, review, and verification. [Compound Engineering](https://github.com/EveryInc/compound-engineering-plugin) also asks the team to record what it learned so the next attempt starts with that knowledge. [GBrain](https://github.com/garrytan/gbrain) tackles the related problem of how to collect, connect, and maintain those records over time.
 
-Matt Pocock's [`grill-me`](https://github.com/mattpocock/skills/blob/main/docs/productivity/grill-me.md) is much narrower. It interviews you one question at a time until the hidden decisions in a plan become explicit. A small skill can change the quality of every task downstream because it fixes alignment before generation starts.
+## How much does the folder help?
 
-[GBrain](https://github.com/garrytan/gbrain) applies the same idea at a larger scale. It installs a set of skills that teach an agent how to ingest, retrieve, connect, and maintain personal or company knowledge. The database matters, but so do the procedures that tell the agent how to use it.
+That’s the first question I’d ask as a buyer. It’s easy to imagine a skill making an agent worse by giving it another ten pages of instructions to misunderstand.
 
-Hermes is another proof. Its skill library lets the same general agent switch from code review to email, document work, research, browser QA, media generation, or infrastructure operations without retraining the model. Each skill carries the hard-won details that separate a plausible answer from completed work.
+[SkillsBench](https://arxiv.org/abs/2602.12670) tested 7,308 agent runs across 84 tasks. Human-curated skills raised pass rates by an average of 16.2 percentage points. In one comparison, Claude Haiku 4.5 with skills scored 27.7%, ahead of Opus 4.5 without them at 22.0%.
 
-There is now data behind the intuition. [SkillsBench](https://arxiv.org/abs/2602.12670) tested 7,308 agent runs across 84 tasks. Human-curated skills raised pass rates by 16.2 percentage points on average. Claude Haiku 4.5 with skills scored 27.7%, beating Opus 4.5 without skills at 22.0%.
+The part that caught my attention was what happened when the models wrote their own skills. On average, performance stayed flat or got worse. Focused packages with two or three modules also did better than broad documentation.
 
-The more important result was what failed. Skills generated by the model itself were flat or worse on average. The valuable part was not extra text. It was procedural knowledge curated by someone who knew the work.
+I’d want to ask the author what they learned by doing the job that the model was unlikely to come up with on its own.
 
-The expertise is still there. Now it fits in a folder.
+I’d also want to see the same task attempted with and without the skill, using the model and tools I run. For the game, I’d want to see whether the *next* map held its frame rate and whether the checks caught a bad build. A video of one good run tells me very little about either.
 
-## Skills are the ball bearings
+## What an author would have to deliver
 
-The robotics boom has an obvious surface: humanoids, autonomous factories, drones, warehouses, and machines doing work that used to require people.
+The [open Agent Skills format](https://agentskills.io/) gives authors a way to distribute the work across tools like Hermes, Claude Code, and Codex. As a buyer I’d still need to know which combinations the author tested. A skill that depends on a simulator I don’t have is going to disappoint me pretty quickly.
 
-Under that surface sits a less glamorous layer. Bearings, actuators, gearboxes, sensors, and other parts have to work in almost every machine. Nobody posts a cinematic demo of a ball bearing. But the whole system depends on thousands of small components turning force into reliable motion.
+I’d want to know who published the package, what its scripts run, which files it can read, and where it sends data. For a team installing it across private repositories, signed releases and a clear permission list could matter as much as the evaluation results.
 
-Skills are starting to look like the ball bearings of the agent economy.
+That’s also where I can imagine paying someone over time. Take an iOS engineer who’s spent years shipping releases. They could package the simulator setup, accessibility checks, signing steps, and review process they use for every build. When a tool changes, I’d pay to keep that procedure working. Other skills might make more sense as a one-time purchase, a per-run fee, or an open-source project with paid support.
 
-The model gets the attention. The skill quietly makes it useful.
+A recruiter who knows how to find candidates for an unusual role or a designer who can explain why a landing page is confusing could do the same thing. Each has to decide which parts of the job they can teach, how to recognize a good result, and when to bring a person back in.
 
-A good skill can look underwhelming on disk. It may be a Markdown file, a few scripts, some templates, and a test. But it can encode years of judgment. It can tell an agent which shortcut is safe, which failure is common, and what evidence counts as done. Run it across thousands of tasks and that small package becomes leverage.
+I keep coming back to that game. The seven cents paid for one run. If the author could teach my agent to build the next ten games and catch the mistakes I wouldn’t know to look for, I’d happily pay quite a bit more for the folder.
 
-This is why I think the long-term value may sit one layer below the models everyone is watching. Models supply broad intelligence. Skills turn it into repeatable motion.
-
-## What the market will need
-
-A folder of Markdown is enough to prove the idea. It is not enough to support an economy.
-
-For skills to become a real market, they have to travel. A skill worth buying should work across Hermes, Claude Code, Codex, and whatever comes next. The [open Agent Skills format](https://agentskills.io/) is a good start.
-
-Buyers will also need proof. A skill should show that it improves outcomes for a specific model, harness, and task. Stars and install counts do not tell you that.
-
-Trust may be harder. Skills can run scripts, call tools, and touch private data. Provenance, permission scopes, signing, and security review will matter as much as output quality.
-
-Composition and pricing come after that. Useful capability will often come from a chain of small skills with clean handoffs. Some will stay open source. Others will sell as subscriptions, per-run licenses, support contracts, or a share of the value they produce.
-
-The winner may not be the person who writes the longest skill. SkillsBench found that focused packages with two or three modules beat broad documentation. The valuable author will be the one who can compress real experience into the smallest reliable procedure.
-
-That creates a new kind of builder.
-
-A great recruiter can package how to source and screen a rare role. A great designer can package how to critique a landing page. A security engineer can package an audit that catches the classes of bugs they have seen for twenty years. A filmmaker can package a visual language. A lawyer can package the steps and checks behind one narrow kind of filing.
-
-They do not have to train a model. They teach an existing one how they work.
-
-## Capability becomes installable
-
-Software turned business logic into something we could copy and sell. Skills do the same for parts of human judgment and procedure.
-
-That does not make every skill good. Most will be thin prompt wrappers. Some will make the agent worse. Some will be unsafe. The market will have to learn the difference between a clever demo and a reliable capability.
-
-But the direction is clear.
-
-Today, two people can buy access to the same model and get wildly different outcomes. The difference is their context, tools, taste, and process. Skills are how those advantages become portable. They can be installed, tested, improved, shared, and eventually sold.
-
-The next app store may not look like apps. It may look like folders full of Markdown, scripts, examples, and verifiers.
-
-That sounds small next to a frontier model.
-
-So does a ball bearing next to a robot.
+<Updated date="2026-12-17T13:40:00-06:00">
+**v1.1** Connected the [game demo](#what-would-i-pay-for) to the evidence I’d want before buying a skill.
+</Updated>

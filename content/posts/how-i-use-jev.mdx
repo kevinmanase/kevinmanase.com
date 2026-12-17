@@ -1,58 +1,79 @@
 ---
-title: "getting more out of Jev"
-description: "how i use TypeSafe’s Jev to find past decisions, catch ambiguous questions, and measure when an agent should stay quiet. includes a runnable example."
+title: "You master your tools by studying your mistakes"
+description: "We cut wrong suggestions from 17 to 2 with the same version of Jev. Studying the misses taught me how much a model test can reveal about the person using it."
 date: "2026-12-15T11:32:00-06:00"
 created: "2026-12-15T11:32:00-06:00"
+updated: "2026-12-17T13:40:00-06:00"
 tags: ["ai", "agents", "jev", "typesafe", "engineering"]
 published: true
+changelog:
+  - version: "1.1"
+    date: "2026-12-17T13:40:00-06:00"
+    summary: "Explained how studying the wrong suggestions changed the way I use Jev."
+  - version: "1"
+    date: "2026-12-15T11:32:00-06:00"
+    summary: "First published"
 ---
+
+Earlier this year I [tested five models](/posts/formulation-model-benchmarks) on how well they wrote instructions for a coding agent. I kept the three that did it best. If I ran that comparison again, I’d give myself time to get good at using each model before I picked a winner.
+
+What changed my mind was a model called Jev. We use it in [Continuity](https://www.usecontinuity.dev/) to help coding agents find decisions people have already made. In one experiment, we asked 40 questions against two libraries of past decisions. Our code suggested the wrong decision 17 times. After we worked through the mistakes, we ran the same test with the same version of Jev. We got **two wrong suggestions and kept all 32 useful ones**.
+
+That first score told me as much about my understanding of the job as it did about Jev. I knew how to ask it to find two similar questions. I still had to learn when those questions could safely share an answer.
+
+## The word I filled in for you
+
+If you’ve ever worked with [several coding agents](/posts/agents-guiding-agents), you’ve probably explained a decision to one of them in the morning, only to have another ask you about it that afternoon. I wanted Continuity to save you that second conversation.
+
+We kept a library of past decisions, each filed under the question that prompted it. When an agent asked a new question, I’d send Jev a list of those titles and ask which one matched. Here’s a question from our test.
 
 > What is our sign-in retention period?
 
-Jev picked this question from our library of past decisions.
+Jev picked “How long do we retain successful login attempts?” It looked like a good match until I saw that we had a separate policy for **unsuccessful** login attempts.
 
-> How long do we retain successful login attempts?
+If you were sitting next to me, I’d have asked, “Do you mean successful or failed?” Instead, my code had filled in “successful” for you. Now an agent could implement the wrong retention policy and cite your own decision to explain why.
 
-the winning option got **0.92**.
+When I looked at the response, I could see how that happened. Jev assigned the successful-login title a probability of 0.92 among the choices I’d sent. That told me which title it favored. It told me very little about whether you’d given us enough information to pick a policy.
 
-my code showed it as a suggestion.
+I’d asked about missing information separately in the same request. Jev gave the question an ambiguity score of 0.79. My code would have held back the suggestion at 0.80. I was the one who’d decided how much doubt to ignore.
 
-here's another question that was in the same library.
+## What I learned from the misses
 
-> How long do we retain unsuccessful login attempts?
+I could lower the cutoff and catch that example. But what if the next time someone asked about sign-ins, Jev only saw one of the two policies? Looking at how I assembled the list, I realized I’d made that surprisingly likely.
 
-ah.
+Our test library contained 726 synthetic decisions. Of those, 528 were eligible for comparison. I’d been splitting them into groups and asking Jev to pick a winner from each, sometimes sending the finalists through another round. The two login policies could easily end up in different groups.
 
-## the question i forgot to ask
+I changed the code to narrow the list locally and send the most relevant titles together. That gave Jev a better chance of seeing the alternatives when I asked about missing details.
 
-i'm building [Continuity](https://www.usecontinuity.dev/). when [several agents work together](/posts/agents-guiding-agents), one of them will eventually ask something another agent already got answered.
+On the questions we’d used to tune the lookup, the wrong suggestions disappeared. On the harder set of 40 questions, we’d brought the count down from 17 to 11. One of the remaining mistakes was especially helpful.
 
-i want to put the old decision in front of them. if i pick the wrong one, i've given the next agent a very convincing reason to go in the wrong direction.
+> When can I order bread for delivery?
 
-i'd been asking Jev which title matched best. the 0.92 was the probability it assigned to one option in that particular list. i still needed to know whether the person asking had told us enough to pick a policy.
+There’s nothing ambiguous about that question. You can ask me to clarify it all day and the bakery’s pickup policy still won’t tell me when I can get bread delivered.
 
-so i asked that too. same request.
+The sign-in example had taught me to look for a detail the person left out. Here the person gave us the detail, and our lookup ignored it. So I added one more question to the request. Looking at the four closest titles, is there exactly one that means the same thing as what the person asked?
 
-| question | score in that run |
-| --- | ---: |
-| which title wins? | successful login attempts, 0.92 |
-| could a missing detail change the answer? | 0.79 |
+That check brought us down to two wrong suggestions. When I ran the new code first, we got three. Either way, we were a long way from 17.
 
-both can be true.
+## What I’d do before switching models
 
-so whose mistake was it?
+I froze the code and tried 24 fresh questions against two more libraries. We found all 24 useful matches across the two runs. We also got the same question wrong twice.
 
-Jev flagged the ambiguity at 0.79. i'm the one who set the cutoff at 0.80. the bad hint got through.
+> How fast must support respond to a priority one incident?
 
-i'd ask a six-word follow-up.
+Jev picked the deadline for a new incident. We had a different deadline for a reopened one. There was our sign-in problem again, this time in a support ticket.
 
-**do you mean successful or failed?**
+I’d set out to spare people a second conversation. Here I’d be glad to have an agent ask, “Is this a new incident, or did someone reopen it?” That’s why Continuity can show you the earlier decision while leaving the question open.
 
-## try it
+The next time I compare models, I’ll set aside some examples to practice on and some to score later. For each mistake in the first group, I want to be able to explain what the model saw, what I asked it to decide, and what my code did with the answer. Once I’ve given each model that attention, I’ll run the comparison on the untouched examples.
 
-Jev is the model behind TypeSafe's [System One API](https://docs.typesafe.ai/api/system-one). i use [Choice](https://docs.typesafe.ai/primitives/choice) to pick an option and [Noul](https://docs.typesafe.ai/primitives/noul) to score a separate yes or no question. TypeSafe calls this a [companion Noul](https://docs.typesafe.ai/patterns/companion-noul).
+If I’d stopped at 17, I’d have walked away with a pretty firm opinion about Jev. I’d still be splitting related policies into separate groups, and I’d be doing it to the next model too.
 
-here's a smaller version with three titles. save it as `lookup.mjs`, set `TYPESAFE_API_KEY` in your environment and run `node lookup.mjs` with Node 22. the two examples use two live requests.
+## Try it
+
+You can see the distinction with three titles. Jev is the model behind TypeSafe’s [System One API](https://docs.typesafe.ai/api/system-one). This example uses [Choice](https://docs.typesafe.ai/primitives/choice) to pick a title and [Noul](https://docs.typesafe.ai/primitives/noul) to score ambiguity in the same request. TypeSafe calls this a [companion Noul](https://docs.typesafe.ai/patterns/companion-noul). I left out the four-title check so you can experiment with the first two questions on their own.
+
+Save this as `lookup.mjs`, set `TYPESAFE_API_KEY` in your environment, and run `node lookup.mjs` with Node 22. It makes two live requests. The scores can change with the list of titles.
 
 ```js
 const titles = {
@@ -107,64 +128,28 @@ console.log(await lookup("What is our sign-in retention period?"))
 console.log(await lookup("When should records of failed sign-ins be purged?"))
 ```
 
-i got `null` for the first question. the second found the retention policy for unsuccessful logins. “purged” and “retain” got me to the same decision.
+I got `null` for the first question. The second found the policy for unsuccessful logins even though I’d asked when to “purge” records and the policy talked about how long to “retain” them.
 
-try one more thing. delete `failed` from the second question. what should happen now? make a prediction, run it, then put `successful` in its place and run it again.
+Take “failed” out of the second question. Before you run it again, write down what you’d want the agent to do. Then put “successful” in its place. Try the same exercise with one decision from your own project, including a version that changes a condition and one that’s unrelated.
 
-the scores above came from the larger experiment. change the options and the scores can move. the cutoffs are choices i made for this workload. test yours.
+## Notes on the measurements
 
-## the other mistake was sending everything
+For the larger lookup I filter by project and scope, rank locally, and send up to 96 redacted titles. The answers stay local. Choice can report that nothing fits or a condition changed. The ambiguity check sees the first 16 titles. The final check sees the closest four and can only veto a match if it saw the winning title. All runs used `jev-1.13.0`.
 
-we had 726 synthetic decisions. 528 were eligible for comparison. i was splitting them into groups, picking a winner in each and sometimes running another request for the finalists.
+I make room for distinctive titles to keep near-duplicates from filling the list. When I replaced the repetitive filler with random unique words, eight of 24 useful titles dropped out. I check how many correct titles reach Jev separately from how often it picks the right one.
 
-expensive. and a question about a failed login could be competing in a different group from the one about successful logins.
+These are the results for the **initial tuning set**. We ran 66 questions twice with different IDs and insertion orders. Twelve exact matches stayed local across the two runs.
 
-now i filter by project and scope in code. rank locally. give distinctive titles a chance when hundreds of near-identical ones would fill the list. send up to 96 redacted titles. keep the answers local.
-
-there's a cost to that limit. when i replaced the repetitive filler with random unique words, eight of the 24 useful titles fell out of the shortlist. Jev can't pick what i don't send. measure that step on its own.
-
-one request does three things.
-
-1. pick a title, with explicit ways to say nothing fits or a condition changed.
-2. look at the first 16 for a distinction the user left out.
-3. check whether exactly one of the closest four means the same thing. only use that check to reject a winner it saw.
-
-that last check helped with a different failure. “when can i order bread for delivery?” is perfectly clear. a policy about pickup still doesn't answer it.
-
-## how i test it
-
-take one decision you care about. rewrite it. remove a detail. change a detail. throw in an unrelated question. write down what you expect **before** you call the model.
-
-i ran the same 66 questions twice with different insertion orders and IDs. same Jev model, `jev-1.13.0`. twelve exact matches stayed local.
-
-| across both runs | before | after |
+| Across both runs | Before | After |
 | --- | ---: | ---: |
-| useful hints | 48 of 48 | 48 of 48 |
-| wrong hints | 6 of 72 | 0 of 72 |
-| retrieval requests | 366 | 120 |
-| median time for a non-exact ask | 329 ms | 228 ms |
+| Useful suggestions | 48 of 48 | 48 of 48 |
+| Wrong suggestions | 6 of 72 | 0 of 72 |
+| Retrieval requests | 366 | 120 |
+| Median time for a non-exact lookup | 329 ms | 228 ms |
 | 95th percentile | 474 ms | 299 ms |
 
-the timing includes saving the question locally. i sped that up too.
+Those times include saving the question locally, which I also sped up. On the harder set, the 95th percentile for selection alone went from 195 ms to 227 ms. With the new code running first, it went from 211 ms to 171 ms. I wouldn’t count on a speedup from these results.
 
-we'd tuned on those examples. so we tried 40 harder questions against two libraries. the first change cut wrong hints from 17 to 11. after we saw the misses and added the third check, we got down to two. all 32 useful hints survived.
-
-one thing i wouldn't promise is a faster response on every call. on this smaller test, the 95th percentile for selection alone went **up** from 195 ms to 227 ms. when i ran the new code first, it went from 211 ms to 171 ms. three wrong hints that time.
-
-for one last check i froze the code and tried 24 fresh questions against two more libraries. the new version found all 24 useful matches across the two runs. **it still gave two bad hints.** same question, twice.
-
-> How fast must support respond to a priority one incident?
-
-it picked the deadline for a new incident. we had a separate deadline for a reopened one.
-
-this is why i keep the old decision as a suggestion. the agent can show it to you. the question stays open.
-
-if one word could change the answer, i'd like the agent to ask me for that word.
-
-Jev was on `1.13.0` when we got 17 wrong hints. it was still on `1.13.0` when we got two.
-
-we got better at using it.
-
-that's the part of tool mastery you only get by doing. i can give you my cutoff. i can't tell you which question in your library will break it.
-
-pick one. go find out.
+<Updated date="2026-12-17T13:40:00-06:00">
+**v1.1** Explained how studying the [wrong suggestions](#what-i-learned-from-the-misses) changed the way I use Jev.
+</Updated>

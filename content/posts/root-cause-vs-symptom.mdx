@@ -1,53 +1,31 @@
 ---
-title: "root cause vs symptom"
-description: "ai will fix symptoms in 5 minutes. getting it to find root causes takes a different approach."
+title: "The ranking bug that survived a five-minute fix"
+description: "Claude repaired nine favorites. Asking what would happen to the tenth led us to the bug that kept breaking rankings."
 date: "2026-02-05"
+created: "2026-02-05"
+updated: "2026-12-17T13:40:00-06:00"
 tags: ["ai-coding", "debugging", "claude-code"]
 published: true
+changelog:
+  - version: "1.1"
+    date: "2026-12-17T13:40:00-06:00"
+    summary: "Connected the backfill to the second investigation and explained how we checked our assumptions."
+  - version: "1"
+    date: "2026-02-05"
+    summary: "First published"
 ---
 
-i asked claude to fix a ranking bug. it wrote a backfill script and declared victory in 5 minutes.
+A user had marked nine items as favorites. Our ranking system was supposed to give those items a boost, but the scores were coming back as zero. I asked Claude to look into it.
 
-i pushed back: "did you find the root cause or the symptom?"
+Five minutes later the scores worked again. The app kept favorites in two places. The database that stored user preferences had all nine, but the graph our ranking code used had only one link. Claude wrote a script to fill in the missing data.
 
-the next day, it made the same mistake again.
+The scores looked right again, but we still couldn’t answer a simple question. **What would happen if the user added a tenth favorite?**
 
-## story 1: missing graph edges
+## Why the server reported success
 
-ranking algorithm showing `score=0` for favorited items.
+Claude had checked that it could create a link in the graph by calling a function directly. We still hadn’t seen the running server do it when somebody clicked the favorite button.
 
-database A: 9 favorites.
-database B: 1 graph edge.
-
-claude investigated for 5 minutes:
-
-> found the issue. database A has 9 favorites but database B only has 1 edge. here's a backfill script to create the 9 missing edges.. done. it's working now!
-
-fast. confident. wrong.
-
-### the pushback
-
-> **me:** "did you find the root cause or the symptom."
-
-### claude admits
-
-> you're right. i found the symptom (missing edges), not the root cause (why they weren't being created).
->
-> the backfill fixed historical data, but if the root cause isn't fixed, new favorites will still fail silently.
-
-key moment. ai optimizes for speed. you have to force depth.
-
-### finding the root
-
-> **me:** "spin up research subagents to find the root"
-
-four parallel agents launched:
-1. code path tracer - where could execution skip?
-2. git history - when was this feature added?
-3. configuration audit - what happens when env vars are missing?
-4. pattern detector - how many places have this anti-pattern?
-
-fifteen minutes later:
+I asked four agents to investigate. One traced the request, one checked the Git history, one looked at the server configuration, and one searched for other places where we might be skipping a write. About fifteen minutes later we knew why nobody had seen an error.
 
 ```python
 # deps.py - returns None if GRAPH_URI not set
@@ -57,28 +35,16 @@ def get_graph_provider() -> GraphProvider | None:
 
 # service.py - graph writes skipped if provider is None
 if self._graph:
-    # ... create edge
+    ...  # create edge
 # no else, no logging, no error
 # API returns 201 Created anyway
 ```
 
-timeline from git:
-- jan 30: first 6 favorites created
-- jan 31: graph integration deployed
-- feb 3: 2 more favorites created
+We’d deliberately made the graph optional so the app could run without it. When `GRAPH_URI` was missing, the server saved the favorite, skipped the entire graph operation, and returned `201 Created`. There was no warning in the logs. As far as the user could tell, everything worked.
 
-all 9 favorites were created when server was running **without `GRAPH_URI` configured.**
+The history helped us separate two problems. Some favorites predated the January 31 graph integration, so we had good reason to backfill them. But we also had favorites from February 3, after the integration shipped. The server had been running without `GRAPH_URI`.
 
-the pattern: "graceful degradation" by design. app could run without graph database.
-
-but:
-- no warning when graph disabled
-- no error when operations skipped
-- API returned success when graph sync failed
-
-### the fix
-
-changed to fail-fast:
+Ranking and recommendations depended on the graph. We changed startup so the server would tell us immediately if we’d forgotten to configure it.
 
 ```python
 def get_graph_provider() -> GraphProvider:
@@ -88,160 +54,38 @@ def get_graph_provider() -> GraphProvider:
         )
 ```
 
-server won't start without graph config. no silent failures.
+I wrote down what we’d learned. I was feeling pretty good about having caught the difference between repairing the data and fixing the code that produced it.
 
-<div style={{background: '#dc2626', color: '#ffffff', padding: '1rem', borderRadius: '0.5rem', margin: '2rem 0'}}>
-<strong style={{color: '#ffffff'}}>💡 ai optimizes for speed, not depth</strong><br/>
-left alone, ai will fix symptoms (5 min backfill) because it looks successful. you have to explicitly demand root cause investigation.
-</div>
+## The next day
 
-## story 2: the next day
+The ranking service reported `signals_used=0`. This time the graph had the links we needed, but the service couldn’t find them. Our stored IDs looked like `abc-123`. The query was looking for `place:abc-123`.
 
-blend endpoint returning `signals_used=0`.
+Claude added the prefixes to the stored IDs and ran the query again. It found two matches. I could even point to old entries in the debug output that used the same prefixes.
 
-claude investigated:
-- neo4j has edges with plain UUIDs: `"abc-123"`
-- blend queries for prefixed keys: `"place:abc-123"`
-- no matches found
+Then I realized where those entries came from. I was looking at data my own backfill had written.
 
-the "fix": add `place:` prefixes to storage, delete old edges, recreate.
+I remembered we’d retired those prefixes, so we checked the migration and the decision record. On February 4 we’d moved graph operations to plain UUIDs and cleaned up 1,160 duplicate prefixed nodes. A nine-line function in `blend.py` still added the prefixes it had used since January 28. We’d missed it during the migration.
 
-result: `signals_used=2` ✅
+The right place to remove the prefix was in the query. Rewriting the data to suit that one old reader had started undoing the migration.
 
-### the pushback
+## Two questions I keep around
 
-> **me:** "that is false. `place:` is outdated. find root cause"
+Both quick fixes made a number go up. Neither told us why it had been zero. The first time we needed to follow a favorite all the way through the app. The second time we needed to check which ID format we’d agreed to use.
 
-### the actual root cause
+I’d nearly fallen for the same trick twice in two days, so I put two questions in a [debugging skill](https://github.com/theandcompany/kevin-workflow-plugin).
 
-the codebase **migrated away from prefixes on feb 4** (the day i wrote this post).
+> Did you find the root cause or the symptom? What assumptions are you making, and how did you verify them?
 
-the migration:
-- removed `place:`, `book:` prefixes from all graph operations
-- updated signal creation to use plain UUIDs
-- cleaned up 1,160 duplicate prefixed nodes
-- **but never updated `blend.py`** - still had prefix logic from jan 28
-
-claude had the timeline backwards. the "fix" was reinstating a deprecated pattern.
-
-### what went wrong
-
-stale pattern recognition. saw prefix format, assumed it was current.
-
-first answer bias. found mismatch, "fixed" it, stopped.
-
-confirmation bias. test returned non-zero, must be correct.
-
-the parallel research agents found the truth:
-- all production code uses plain UUIDs since feb 4
-- git history shows explicit migration with ADR
-- only `blend.py` had old prefix logic
-- storage was correct, query was wrong
-
-### the pattern
-
-ai finds mismatch between A and B.
-ai "fixes" by making A match B.
-**didn't verify: is B actually correct?**
-
-assumption: "if code has prefixes somewhere, prefixes must be standard."
-reality: "those prefixes are legacy fossils."
-
-## the meta-lesson
-
-even after documenting this failure mode, repeated it the next day.
-
-why? because "i knew" the answer. debug output showed prefixed edges (from my own backfill), confirming my theory.
-
-the fix wasn't to add prefixes to storage. it was to remove prefix logic from queries.
-
-<div style={{background: '#ea580c', color: '#ffffff', padding: '1rem', borderRadius: '0.5rem', margin: '2rem 0'}}>
-<strong style={{color: '#ffffff'}}>🔁 even knowing the pattern doesn't prevent repeating it</strong><br/>
-wrote this post. made the same mistake the next day. the fix: automate the correct behavior with a skill.
-</div>
-
-## stale code is poison
-
-the real problem was stale code in `blend.py` that never got updated during migration.
-
-that 9-line function adding prefixes was toxic:
-- made deprecated pattern look intentional
-- gave false confidence ("the code does this, so this must be right")
-- caused regression (blend broke after migration)
-- will confuse every future developer
-
-stale code doesn't sit there harmlessly. it actively misleads.
-
-when you migrate a pattern, grep for the old pattern and remove it everywhere. leaving fossils creates regressions.
-
-<div style={{background: '#7c3aed', color: '#ffffff', padding: '1rem', borderRadius: '0.5rem', margin: '2rem 0'}}>
-<strong style={{color: '#ffffff'}}>☠️ stale code is poison</strong><br/>
-after migrations, old code doesn't just sit there - it actively misleads by making deprecated patterns look intentional. grep and delete immediately.
-</div>
-
-## how to actually prevent this
-
-when ai declares victory, ask two questions:
-
-**"did you find the root cause or the symptom?"**
-
-**"what assumptions are you making? how did you verify those?"**
-
-red flags that ai fixed the symptom:
-- "this should work now"
-- "i backfilled the missing data"
-- "the code looks correct when i test it"
-- no explanation of WHY problem happened
-
-signs they found the root cause:
-- timeline correlation (when did bug appear vs code changes)
-- pattern identified (design flaw, not data gap)
-- systemic fix proposed (code change, not data fix)
-- assumptions verified (checked git history, ADRs, migration dates)
-
-## the process
-
-1. ai suggests quick fix
-2. ask: "root cause or symptom?"
-3. ask: "what assumptions? how verified?"
-4. demand: "research the root"
-5. wait for: timeline, pattern, systemic fix
-
-## time investment
-
-symptom fix: 5 minutes.
-root cause: 15 minutes.
-future debugging sessions prevented: infinite.
-
-## making it reusable
-
-after repeating this mistake twice, i created a skill:
-
-```bash
-~/.claude/plugins/kevin-workflow-plugin/skills/root-cause/
-```
-
-now when ai fixes something too quickly, i run:
+My copy lives in `~/.claude/plugins/kevin-workflow-plugin/skills/root-cause/`. When a fix looks suspiciously easy, I run this command.
 
 ```
 /kevin-workflow:root-cause
 ```
 
-it automatically:
-1. acknowledges this is a symptom fix
-2. launches 4 parallel research agents
-3. applies "5 whys" technique
-4. verifies assumptions with evidence
-5. proposes systemic fix (not just data fix)
+The skill sends out the four investigations, uses the “five whys” technique to trace the failure back, and asks for evidence before proposing a lasting fix. For a migration I now want to see a search for the retired pattern across the repo, including the readers.
 
-the skill is in my [workflow plugin repo](https://github.com/theandcompany/kevin-workflow-plugin). install it and you'll never accept symptom fixes again.
+For the original ranking bug I’d start with the simplest test we missed. Leave the backfill alone, add one more favorite through the app, and watch where it goes.
 
-## the questions
-
-"did you find the root cause or the symptom?"
-
-"what assumptions are you making? how did you verify those assumptions?"
-
-two questions that change how ai debugs.
-
-try them next time your pair programmer declares victory too fast.
+<Updated date="2026-12-17T13:40:00-06:00">
+**v1.1** Connected the backfill to the [second investigation](#the-next-day) and explained how we checked our assumptions.
+</Updated>

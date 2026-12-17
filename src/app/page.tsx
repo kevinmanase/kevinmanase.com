@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { format } from "date-fns";
+import { format, parseISO } from "date-fns";
 import { getAllPosts } from "@/lib/posts";
 import { getContributions } from "@/lib/contributions";
 import { Contributions } from "@/components/contributions";
@@ -41,7 +41,7 @@ export default function Home() {
                     dateTime={post.date}
                     className="text-sm text-faint group-hover:text-white/70 tabular-nums shrink-0 transition-colors"
                   >
-                    {format(new Date(post.date), "MMM d, yyyy")}
+                    {format(parseISO(post.date), "MMM d, yyyy")}
                   </time>
                   <span className="font-medium text-ink group-hover:text-white transition-colors">
                     {post.title}

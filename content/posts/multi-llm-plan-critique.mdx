@@ -1,12 +1,15 @@
 ---
-title: "building a multi-llm plan critique system for claude code"
-description: "from custom bash hooks to superpowers skills + codex review gate. how my multi-llm workflow evolved."
+title: "Why I ask Codex to review the code Claude wrote"
+description: "A test in the plan existed only as a TODO in the code. Moving one review to the end changed what it could catch."
 date: "2026-01-10"
 created: "2026-01-10"
-updated: "2026-04-01"
+updated: "2026-12-17T13:40:00-06:00"
 tags: ["claude-code", "hooks", "gemini", "codex", "engineering", "multi-llm", "review-gate"]
 published: true
 changelog:
+  - version: "3.1"
+    date: "2026-12-17T13:40:00-06:00"
+    summary: "Used the missing expired-token test to explain why I moved part of the review to the finished patch."
   - version: "3"
     date: "2026-04-01"
     summary: "Replaced v1/v2 hooks with superpowers skills + codex review gate"
@@ -21,49 +24,101 @@ changelog:
     summary: "Original sequential critique system"
 ---
 
-one model has blind spots. always. i've watched gemini catch architectural issues codex missed, and codex catch edge cases gemini glossed over. when they disagree, that's signal.
+The plan said we’d test what happens when a token expires. I’d built a whole system to catch missing tests in plans like this one. I even had a script that would send a plan back if it didn’t list a test file.
 
-this is a deep dive into how i built a claude code hook that sends plans through multiple llms before implementation starts.
+The file was there. When Codex opened it, the test was a TODO comment.
 
-![planning vibes](https://media.giphy.com/media/3o7btPCcdNniyf0ArS/giphy.gif)
+I’d spent weeks getting better at spotting holes in a plan. Here the plan was fine. What I needed was a reviewer who could open the finished patch and check whether we’d done what we said we would.
 
-<Updated date="2026-04-01">
-**v3**: the custom hooks from v1 and v2 have been replaced by [superpowers](https://github.com/obra/superpowers) — a skill system that handles brainstorming, planning, verification, and code review natively inside claude code. it's better than what i built. on top of that, i've added the [codex review gate](#v3-superpowers--codex-review-gate) as a stop-time quality check. skip to [the current setup](#v3-superpowers--codex-review-gate) for what i actually use now.
-</Updated>
+It took three versions of [my workflow](/posts/the-system) to figure out where a second opinion helped most. I’ve kept the [original scripts](#the-original-hook-scripts) at the end.
 
-## the insight
+## v1: Sequential critique
 
-i was using multiple llms to critique plans. claude writes a plan, then i send it to gemini and codex for review. it works.
+The first version started with Claude Code writing a plan. When Claude left plan mode, a `PostToolUse` hook looked for the plan file and ran my [test-first validator](/posts/test-first-enforcement). If the plan listed a test file, the hook sent it to Gemini 3 Flash for a critique. Codex then read both the plan and Gemini’s response and looked for gaps. The hook returned both reviews to Claude.
 
-but i realized i was doing it wrong.
+<ThemedImage
+  lightSrc="/diagrams/multi-llm-critique-light.png"
+  darkSrc="/diagrams/multi-llm-critique-dark.png"
+  alt="Multi-LLM plan critique workflow showing Claude, Gemini, and Codex phases"
+/>
 
-the problem: reviewers only see the finished plan. they can't offer alternative approaches they might have discovered if they'd explored the problem themselves.
+One review of a collection viewer made a good case for keeping both models around. Gemini noticed that we were changing the page for adding items to a collection without planning a test for that page. It also spotted a value that could now be `null`. Codex asked what should happen when a signed-in user opened a URL with a `?viewer=` override. It also caught a `vi.mock` call that would come too late to change an import.
 
-it's like asking someone to review your code after you've already written it. they can spot bugs, but they can't suggest a fundamentally different architecture. that ship has sailed.
+Those were good questions, well worth the extra 20 to 30 seconds. But by handing both reviewers a finished plan, I’d also handed them Claude’s assumptions. I wondered what they’d come up with if they saw the original request first.
 
-**post-critique = code review** (valuable, but late)
-**parallel planning = brainstorming session** (early, diverse perspectives)
+## v2: Council planning
 
-both have their place. here's how to build each.
+I gave all three models the same problem. We needed to limit how often someone could call our API.
 
-## v1: sequential critique
+Claude proposed counting requests by user and IP address and storing the counts in Redis. Gemini suggested a library called `slowapi`. Codex raised a question I wanted to settle before we wrote any code. Should someone who’s signed in get the same limit as an anonymous visitor?
 
-the original approach. claude plans, then others review.
+That’s the discussion I’d been missing. We could choose a library later. First we needed to agree on the rule we were trying to enforce.
 
-### the goal
+<ThemedImage
+  lightSrc="/diagrams/council-flow-light.png"
+  darkSrc="/diagrams/council-flow-dark.png"
+  alt="Council planning flow showing parallel execution of Claude, Gemini, and Codex"
+/>
 
-when claude creates an implementation plan, i want:
+I could start the three investigations explicitly.
 
-1. **test-first enforcement.** block if no test files listed
-2. **gemini 3 flash critique.** architectural review, coverage gaps
-3. **codex second opinion.** what did gemini miss?
-4. **all feedback visible to claude** before implementation starts
+```bash
+/council implement OAuth2 authentication for the API
+```
 
-### how claude code hooks work
+I also wired them into plan mode. One hook launched Gemini and Codex while Claude did its own research. A second hook collected their responses when Claude left plan mode. Starting the work in the background was fine as long as we had a moment set aside to read the answers.
 
-hooks are commands that run at specific points in claude's workflow. the one i care about is `PostToolUse`. runs after a tool completes.
+<details>
+<summary>See when the two planning hooks run</summary>
 
-in `~/.claude/settings.json`:
+```
+PreToolUse[EnterPlanMode] → start-council.sh
+  - Extracts user's request from transcript
+  - Launches Gemini + Codex in background
+  - They plan while Claude researches
+
+PostToolUse[ExitPlanMode] → collect-council.sh
+  - Waits for background processes (2min timeout)
+  - Injects their plans into Claude's context
+  - Claude sees other perspectives before finalizing
+```
+
+</details>
+
+The collector saved each response in `thoughts/research/` and asked Claude to save the combined plan in `thoughts/plans/`. A [handoff](/posts/handoff) could then point back to the alternatives we’d discussed. If a model timed out, we used the responses we had.
+
+The tradeoff was maintenance. I now owned scripts that read a transcript, tracked background processes, handled timeouts, and depended on the behavior of three different tools. A small change in any of them could quietly cost me a review.
+
+## v3: Superpowers + Codex review gate
+
+By April I’d replaced most of that setup with [Superpowers](https://github.com/obra/superpowers), a plugin by [Jesse Vincent](https://github.com/obra). I liked how its brainstorming skill asked me to settle decisions before Claude committed to an approach. The planning skill broke the work into small tasks with specific files and verification steps. I could spend my time on the design again.
+
+I did give something up. Claude can explore several approaches in a brainstorming session, but I liked seeing what three models came up with independently. That’s the part of the council I’d consider bringing back.
+
+I saved Codex for the point where it could do something Claude couldn’t do during planning. Once Claude finished, Codex read the actual changes. I enabled that review in the Codex plugin with this command.
+
+```bash
+/codex:setup --enable-review-gate
+```
+
+```
+you: /done
+codex: [reviews diff, checks for drift, missed tests, security issues]
+codex: "LGTM" → work marked done
+codex: "ISSUES FOUND" → you see the issues before claiming completion
+```
+
+A review usually took 10 to 20 seconds. Besides the expired-token TODO, Codex caught an import of a fourth file when only three of the four planned files existed. It also spotted passing tests that exercised a mock in place of the code we wanted to check.
+
+I still want someone to question the design early. But when the plan says “test the expired token,” I want the last reviewer to be able to open the file, find the assertion, and tell me what happens when the token expires.
+
+## The original hook scripts
+
+These are the earlier implementations, saved here because the failure modes are useful if you’re building a similar workflow. They reflect the tool versions and local setup I used at the time.
+
+### Running the sequential review
+
+This entry in `~/.claude/settings.json` ran the script after `ExitPlanMode`.
 
 ```json
 {
@@ -84,32 +139,7 @@ in `~/.claude/settings.json`:
 }
 ```
 
-this triggers my script whenever claude exits plan mode (i.e., the plan is ready for approval).
-
-### the architecture
-
-<ThemedImage
-  lightSrc="/diagrams/multi-llm-critique-light.png"
-  darkSrc="/diagrams/multi-llm-critique-dark.png"
-  alt="Multi-LLM plan critique workflow showing Claude, Gemini, and Codex phases"
-/>
-
-### the hard parts
-
-#### problem 1: blocking doesn't work with json
-
-my first attempt returned:
-
-```json
-{
-  "decision": "block",
-  "reason": "TEST-FIRST VIOLATION: Plan rejected..."
-}
-```
-
-claude code said "hook succeeded" and kept going. the `decision: block` was ignored.
-
-**fix:** use exit code 2 + stderr instead:
+Three things went wrong on my first attempts. I returned a JSON block decision and saw “hook succeeded” while Claude kept going. Writing the rejection to standard error and exiting with code 2 got the message back to Claude in my setup.
 
 ```bash
 # this gets ignored
@@ -126,42 +156,21 @@ EOF
 exit 2
 ```
 
-exit code 2 signals "hook blocked this action" and stderr content becomes the message claude sees.
+I also tried putting the whole review in the background. The hook returned before either model finished, so Claude never saw the feedback. In this version I waited for both responses before returning.
 
-#### problem 2: background processes are useless
-
-i tried running the llm critiques in the background:
-
-```bash
-( ... gemini ... codex ... ) &
-```
-
-hook returned immediately. critique ran in the background. claude never saw it because the hook was already done.
-
-**fix:** make it synchronous. yes, it takes 20-30 seconds. worth it.
-
-```bash
-# blocking - claude waits and sees the result
-GEMINI_RESULT=$(opencode run -m "openrouter/google/gemini-3-flash-preview" "$PROMPT")
-CODEX_RESULT=$(codex exec --full-auto "$PROMPT")
-```
-
-#### problem 3: plan freshness
-
-the hook reads the most recent plan file from `~/.claude/plans/`. but if the user takes too long reviewing, the plan gets "stale" and the hook silently exits:
+The last problem was surprisingly easy to miss. If I spent a few minutes reading a plan, the hook could decide it was too old to review.
 
 ```
 Plan age: 288s (max 120s)
 EXIT: Plan too old
 ```
 
-claude sees "hook succeeded" and proceeds.
+I raised the age limit to 600 seconds. That still left the risk of choosing the wrong file by timestamp. I’d prefer to read the plan directly from the hook input when available.
 
-**partial fix:** increased timeout to 600s. better fix would be reading from `tool_response.plan` in the hook input instead of relying on file timestamps.
+### critique-plan.sh
 
-### the code
-
-here's the main hook script. it's messy but it works.
+<details>
+<summary>Read critique-plan.sh</summary>
 
 ```bash
 #!/bin/bash
@@ -240,81 +249,14 @@ jq -n --arg ctx "$FULL_CRITIQUE" '{
 }'
 ```
 
-### what the critiques look like
+</details>
 
-here's an actual critique from a recent plan:
+### Starting and collecting the council
 
-**gemini:**
-> **Test Coverage (PRIMARY CRITIQUE - INSUFFICIENT)**
-> While the plan includes `collection-viewer.test.ts`, it has significant gaps:
-> - Missing Add Page Tests: You modify `src/app/collection/[id]/add/page.tsx` but provide no corresponding test file.
-> - Null Safety: `currentAndeeTag` can now be `null`. Tests must verify sub-components don't crash.
+For the parallel version, I replaced the single hook with this pair in the project configuration. The first script extracts the request and records the process IDs. The second waits up to two minutes in total, saves the responses, and prints them for Claude.
 
-**codex:**
-> - Missed test scenario: `?viewer=` present but `useCurrentAndee` reports authenticated; ensure viewer override wins
-> - Test quality issue: `page.test.tsx` uses `vi.mock` inside tests; this won't rewire imports after module is loaded
-
-they catch different things. that's the point.
-
-## v2: council planning
-
-### the problem with post-plan critique
-
-v1 reviewers only see the finished plan. they can spot flaws in claude's logic, but they can't offer alternative approaches they might have discovered if they'd explored the problem themselves.
-
-it's like asking someone to review your design doc after you've already committed to the architecture. they can poke holes, but the frame is set. they're optimizing within your solution space.
-
-### the insight
-
-what if all three models explored the problem *independently* and *in parallel*?
-
-each model has different:
-- training data
-- biases and blind spots
-- knowledge of libraries and patterns
-
-when they converge on the same approach: **high confidence**.
-when they diverge: **you've found the real design decisions**.
-
-### the architecture
-
-<ThemedImage
-  lightSrc="/diagrams/council-flow-light.png"
-  darkSrc="/diagrams/council-flow-dark.png"
-  alt="Council planning flow showing parallel execution of Claude, Gemini, and Codex"
-/>
-
-### two ways to use it
-
-**1. explicit: `/council` command**
-
-```bash
-/council implement OAuth2 authentication for the API
-```
-
-runs all three models in parallel. claude synthesizes.
-
-**2. automatic: hooks on plan mode**
-
-when claude enters plan mode naturally, hooks fire:
-
-```
-PreToolUse[EnterPlanMode] → start-council.sh
-  - Extracts user's request from transcript
-  - Launches Gemini + Codex in background
-  - They plan while Claude researches
-
-PostToolUse[ExitPlanMode] → collect-council.sh
-  - Waits for background processes (2min timeout)
-  - Injects their plans into Claude's context
-  - Claude sees other perspectives before finalizing
-```
-
-you don't have to do anything. just use plan mode. council happens automatically.
-
-**key insight: non-blocking start, blocking collect.** council starts immediately when planning begins. they work in parallel with claude. when claude finishes, we wait for results.
-
-### the hooks configuration
+<details>
+<summary>View the parallel planning hooks</summary>
 
 ```json
 {
@@ -347,12 +289,12 @@ you don't have to do anything. just use plan mode. council happens automatically
 }
 ```
 
-key details:
-- `PreToolUse` with `matcher: "EnterPlanMode"` fires when claude is about to enter plan mode
-- `PostToolUse` with `matcher: "ExitPlanMode"` fires when claude exits plan mode
-- the collect hook has 180s timeout because we're waiting for background processes
+</details>
 
 ### start-council.sh
+
+<details>
+<summary>Read start-council.sh</summary>
 
 ```bash
 #!/bin/bash
@@ -414,7 +356,12 @@ echo "Council started: Gemini and Codex planning in background"
 exit 0
 ```
 
+</details>
+
 ### collect-council.sh
+
+<details>
+<summary>Read collect-council.sh</summary>
 
 ```bash
 #!/bin/bash
@@ -484,11 +431,14 @@ rm -f "$SCRATCH_DIR/gemini.pid" "$SCRATCH_DIR/codex.pid"
 exit 0
 ```
 
-the hook auto-saves raw council output to `thoughts/research/` with timestamps. you can grep through old perspectives when you forget why you rejected an approach three weeks ago.
+</details>
 
-### what the output looks like
+### Reading the results
 
-when claude exits plan mode, it sees something like:
+Here’s an example of what Claude would see for an OAuth task.
+
+<details>
+<summary>Read the two proposed OAuth plans</summary>
 
 ```
 === COUNCIL RESULTS ===
@@ -512,171 +462,10 @@ when claude exits plan mode, it sees something like:
 Consider the above perspectives when finalizing your plan.
 ```
 
-then claude synthesizes:
+</details>
 
-> **Agreement (all 3 models):**
-> - Use existing auth middleware pattern
-> - Store tokens in Firebase
-> - Add rate limiting
->
-> **Gemini's unique insight:**
-> - Suggested abstracting providers for future additions
->
-> **Codex's unique insight:**
-> - Flagged token refresh race condition
->
-> **Conflict: Router location**
-> - Gemini: Add to existing auth router
-> - Codex: New dedicated oauth router
-> - Claude: Separate router for clarity
-> - **Recommendation:** New router, but share middleware
+In this example I’d ask Claude to compare the existing authentication router with a dedicated OAuth router, then record why we picked one. The decision and the evidence behind it are what I want the next session to find when it opens the plan.
 
-### real example: rate limiting
-
-task: "add rate limiting to the API endpoints"
-
-**claude's approach:** middleware-based, redis for distributed state, per-user and per-IP limits.
-
-**gemini's approach:** also middleware, but suggested `slowapi` library and pointed out a recent FastAPI best practice.
-
-**codex's approach:** emphasized different limits for authenticated vs anonymous users, with patterns from popular repos.
-
-the synthesis:
-- all three agreed on middleware placement → high confidence
-- gemini's library suggestion saved reinventing the wheel
-- codex's auth/anon distinction was a blind spot for claude and gemini
-- combined: better than any single model
-
-### graceful degradation
-
-the council is advisory, not blocking. if gemini times out, claude continues. if codex fails, we work with what we have.
-
-```bash
-cat "$SCRATCH_DIR/gemini.md" 2>/dev/null || echo "(No response)"
-```
-
-you don't want planning held hostage by an API hiccup.
-
-### why this matters
-
-1. **diverse perspectives early** — catch bad architecture in planning (minutes) not implementation (days)
-2. **confidence calibration** — three models converge independently = meaningful signal
-3. **unknown unknowns** — each model has different training data, different code exposure. gemini might know a library update. codex might have seen this fail in a thousand repos.
-4. **zero extra effort** — automatic hooks. just use plan mode.
-
-## v3: superpowers + codex review gate
-
-### why i stopped using my own hooks
-
-v1 and v2 worked. but maintaining bash scripts that parse transcripts, manage background processes, and handle timeouts across three LLM APIs is fragile. every time an API changed or claude code updated its hook format, something broke.
-
-then i found [superpowers](https://github.com/obra/superpowers).
-
-### what superpowers replaced
-
-superpowers is a skill system for claude code built by [jesse vincent](https://github.com/obra). it installs as a plugin and gives claude a structured workflow for brainstorming, planning, debugging, testing, and verification — all the things my custom hooks were trying to do, but better.
-
-here's what it replaced:
-
-**v1 sequential critique → superpowers brainstorming + planning skills.** instead of claude writing a plan and then sending it to other models for review, superpowers changes *how claude plans in the first place*. the brainstorming skill uses socratic questioning — it probes your intent, surfaces assumptions, and presents multiple approaches in structured sections before you commit to anything. it's not "here's my plan, what do you think?" it's "here are three approaches with tradeoffs, which direction do you want?"
-
-**v2 council → mostly replaced, with a gap.** the brainstorming skill gives you the diverse-perspectives-early benefit that council provided. claude explores multiple approaches and presents them for your input before committing. the gap: it's still one model doing the exploration. i haven't brought back `/council` to run gemini and codex in parallel during the superpowers brainstorm phase — that's on my list.
-
-**plan mode itself → replaced.** superpowers effectively replaces claude code's built-in plan mode for me. the writing-plans skill creates detailed implementation plans with bite-sized tasks (2-5 minutes each), exact file paths, and verification steps. the executing-plans skill works through them with review checkpoints. it's more structured than what i was getting from raw plan mode + hook critiques.
-
-the key skills i use daily:
-
-| Skill | What it does |
-|-------|-------------|
-| `brainstorming` | Socratic design exploration before any code |
-| `writing-plans` | Detailed implementation plans with verification steps |
-| `executing-plans` | Works through plans with review checkpoints |
-| `test-driven-development` | RED-GREEN-REFACTOR enforcement |
-| `systematic-debugging` | Root-cause analysis before proposing fixes |
-| `verification-before-completion` | Evidence-based completion checks |
-| `requesting-code-review` | Structured review with severity tracking |
-
-### what superpowers didn't replace: the review gate
-
-superpowers has a `verification-before-completion` skill that checks work before claiming done. it's good — it makes claude actually run tests and verify output before saying "done."
-
-but it's still claude checking claude's own work. same model, same blind spots.
-
-that's where the **codex review gate** comes in. it's a different model (codex/gpt) reviewing the actual diff after implementation. different training data, different biases, different things it notices.
-
-### the codex review gate
-
-the review gate fires when you're about to mark work as done. codex reviews the actual changes — not the plan, the *implementation*.
-
-```
-you: /done
-codex: [reviews diff, checks for drift, missed tests, security issues]
-codex: "LGTM" → work marked done
-codex: "ISSUES FOUND" → you see the issues before claiming completion
-```
-
-setup is one command:
-
-```bash
-/codex:setup --enable-review-gate
-```
-
-the codex plugin configures everything. no hooks to write, no scripts to maintain.
-
-### what the review gate catches
-
-real examples from my recent sessions:
-
-- **test drift** — plan said "test the error path for expired tokens." implementation had a test file but the error path test was a TODO comment.
-- **missing files** — plan listed 4 files to create. only 3 existed. the 4th was referenced in imports but never written.
-- **silent failures** — tests passed but were testing the mock, not the actual implementation. codex flagged the `vi.mock` placement issue.
-
-these are exactly the failure modes from my [execution outcomes](/posts/the-system) — the Q:0/5 and Q:1/5 scores were almost always implementation drift, not bad plans.
-
-### why codex specifically
-
-codex is genuinely good as both a model and a harness. it runs against the actual diff — it sees what changed, not what you *said* would change. it has codebase context and can verify claims ("did you actually add that test?").
-
-a review gate check takes 10-20 seconds. small price for catching the kind of failures that used to cost hours.
-
-### how the current pipeline works
-
-```
-[superpowers brainstorm] → [superpowers plan] → [implementation w/ TDD] → [codex review gate] → done
-```
-
-1. **brainstorming skill** — socratic exploration, multiple approaches presented
-2. **writing-plans skill** — detailed plan with file paths, verification steps
-3. **executing-plans + TDD skills** — implementation with review checkpoints
-4. **codex review gate** — different-model verification of the actual diff
-
-superpowers handles the planning lifecycle. codex handles the final quality gate. they complement each other because they solve different problems: superpowers makes the *process* better, codex makes the *output* verifiable.
-
-## the evolution
-
-| Version | Approach | Status |
-|---------|----------|--------|
-| v1 | Custom bash hooks, sequential LLM critique | Retired — replaced by superpowers |
-| v2 | Custom bash hooks, parallel council brainstorm | Mostly retired — superpowers brainstorming replaces this, but `/council` with parallel models is still on my list |
-| v3 | Superpowers skills + codex review gate | **Current** |
-
-the progression: hand-rolled bash scripts → structured skill system + purpose-built review tool. less maintenance, better results.
-
-## what's next
-
-1. **bring back `/council` for superpowers brainstorm** — run gemini and codex in parallel during the brainstorming phase. superpowers gives you structured exploration from one model; council would add diverse perspectives from three.
-2. **close the feedback loop** — feed review gate findings back into brainstorm prompts so the same class of drift doesn't recur
-3. **more codex integration** — codex as a rescue agent when claude gets stuck, not just as a reviewer
-
-## related
-
-- [superpowers](https://github.com/obra/superpowers) — the skill system that replaced my custom hooks
-- [my overall ai coding workflow](/posts/the-system)
-- [test-first enforcement](/posts/test-first-enforcement). the validator script
-- [handoff](/posts/handoff). managing context across sessions
-
----
-
-the lesson from v1 → v2 → v3: don't build infrastructure you can install. my custom hooks taught me what i needed. superpowers delivers it better. codex fills the gap that no single-model system can — a second pair of eyes on the actual output.
-
-the best multi-model workflow isn't "throw models at every stage." it's "use the right tool at the right stage." superpowers for process. codex for verification. done.
+<Updated date="2026-12-17T13:40:00-06:00">
+**v3.1** Used the missing [expired-token test](#v3-superpowers--codex-review-gate) to explain why I moved part of the review to the finished patch.
+</Updated>

@@ -1,114 +1,29 @@
 ---
-title: "agents guiding agents"
-description: "what changed in my workflow after april: mobile-first orchestration, agent loops, proof gates, and using agents to manage other agents."
+title: "Why I check a rollout after GitHub says it passed"
+description: "The release job went green after the first runtime updated. I wanted an independent check that could tell me how many were still running the old version."
 date: "2026-06-30"
 created: "2026-06-30"
-updated: "2026-07-01"
+updated: "2026-12-17T13:40:00-06:00"
 tags: ["ai", "agents", "workflow", "claude-code", "codex", "mobile"]
 published: true
+changelog:
+  - version: "1.1"
+    date: "2026-12-17T13:40:00-06:00"
+    summary: "Rebuilt the story around the rollout and the check that caught an early success signal."
+  - version: "1"
+    date: "2026-06-30"
+    summary: "First published"
 ---
 
-since april, my workflow has changed more than my stack.
+GitHub said our rollout had succeeded. When we asked the production system which versions it was running, we got back a mix of old and new.
 
-same tools, mostly.
+Both reports came from the same rollout. The difference was what each one had checked.
 
-different operating model.
+I often ask one coding agent to check the work of another. That day reminded me why I have to give the second agent its own way to find out what happened. If both of them had read the GitHub status, I’d have had two votes of confidence and no idea what was running.
 
-in april i was writing about prompts as programs, proof gates, and the internet after the browser. those were the right ideas. they were still framed as things i was building toward.
+## Two ways out of a failed release
 
-now they are how i work.
-
-coding agents are easy to misuse. ask a model to code and you get code. sometimes good code. often slop with confidence.
-
-the work now is preventing slop.
-
-that means designing the system around the model: roles, isolation, review, proof, state, approval.
-
-<ThemedImage
-  lightSrc="/diagrams/agents-guiding-agents-light.svg"
-  darkSrc="/diagrams/agents-guiding-agents-dark.svg"
-  alt="Agents guiding agents loop: human operator, maker lane, ops lane, checker, state sink, proof gate, approval, and next loop"
-  className="my-8 rounded-xl border border-zinc-200 dark:border-zinc-800"
-/>
-
-## the operating model
-
-the core shift is role separation.
-
-one agent should not plan, patch, review, verify, summarize, and decide whether production is safe in the same breath.
-
-those are different jobs.
-
-when they collapse into one context, the system starts optimizing for completion instead of proof.
-
-my current pattern looks more like this:
-
-```text
-human intent
-→ hermes orchestration
-→ agent lane assignment
-→ claude / codex / subagents execute in isolated workspaces
-→ independent review or verifier checks the work
-→ durable state gets written to git, linear, files, logs, or an API
-→ human approves irreversible actions
-```
-
-hermes is usually the orchestrator.
-
-sometimes that means one main hermes session guiding claude and codex in tmux panes.
-
-sometimes hermes spawns its own subagents, and those subagents guide claude or codex through tmux so the coding agents can keep their own clean session shape.
-
-that sounds convoluted until you watch the failure modes disappear.
-
-- claude can focus on the patch
-- codex can look for a second path
-- greptile can score the review
-- hermes can hold the rollout state
-- i can decide what gets to touch production
-
-review is its own loop too.
-
-greptile assigns a score. fix until it is 5/5. repeat.
-
-claude workflows are useful when i need a council: review, architecture, release risk, product framing. sometimes that is five agents. sometimes it is 26 and a stupid amount of tokens.
-
-expensive.
-
-sometimes worth it.
-
-## phone as control plane
-
-i run much of this from my phone now.
-
-probably 95% by voice.
-
-the phone is not my IDE. it is the control plane.
-
-voice makes that work. it feels like walkie-talking a room of agents.
-
-i can say more than i can type. the ideas flow better. i can steer at the speed of thought instead of the speed of thumbs.
-
-that changes the work.
-
-when the task is orchestration, the phone is enough:
-
-- inspect a failing run
-- split work into lanes
-- tell claude to patch the narrow thing
-- tell codex to search for a safe workaround
-- verify GitHub logs and API state
-- file follow-up tickets
-- approve a canary
-- widen rollout after proof
-
-mobility matters too. i can walk, think, recover, and come back sharper. that sounds soft until you run this workflow for days. energy is part of throughput.
-
-## a real example
-
-a production runtime skills rollout failed before publishing the desired release.
-
-the skills archive built. then Node KMS signing failed while fetching an impersonated OAuth token:
+We were updating the skills our agents use in production. Before we could publish them, we had to sign the bundle so each machine could verify it. Our signing code lost its connection while fetching the credentials it needed from Google Cloud.
 
 ```text
 unable to impersonate
@@ -116,53 +31,25 @@ Invalid response body while trying to fetch oauth2/v4/token
 Premature close
 ```
 
-rerun failed the same way.
+I tried the run again and got the same error. At that point I had two problems. I wanted a fix we could leave in the codebase, and I wanted to know whether we could safely get this particular release out.
 
-clicking rerun again would have been cargo cult ops.
+I use an agent called Hermes to keep track of jobs like these. It can give Claude Code and Codex separate workspaces so one can investigate the signing code while another looks for a way to ship safely.
 
-we split the problem.
+For the longer-term fix we wanted a narrow retry with tests. A dropped connection might clear up on a second attempt. If the account lacked permission to sign, trying again would waste time and hide the reason we’d stopped.
 
-```text
-lane 1: durable fix
-  add a narrow retry around transient KMS auth / transport failures
-  do not retry IAM failures
-  add tests
+Meanwhile, the other investigation turned up a way to use `gcloud kms asymmetric-sign` inside GitHub Actions. We could keep the rest of the release process intact, including the step that verified the signature before anything went to production.
 
-lane 2: immediate ops path
-  preserve the workflow contract
-  use gcloud kms asymmetric-sign from GitHub Actions
-  dry-run first
-  then production canary
-  then full rollout with behavior proof
-```
+I’m glad we kept that step. I’d treated the signature file as base64 text. It contained raw bytes. The command signed the archive successfully and the dry run quite rightly refused to ship it.
 
-the second lane found the path that got us unstuck.
+Once I fixed how we read the file, the dry run passed. We tried the release on a small part of the fleet first, a step called a canary. It worked, so we started the rollout to everyone. That’s when GitHub and the production system started telling us different stories.
 
-gcloud signing worked, but the first dry run failed because the signature file was raw bytes and i treated it like base64 text.
+## What green meant
 
-good.
+We call each running copy of the software a runtime. I’d passed `cohort=all` to the publish script, so I expected it to wait for every active runtime to update.
 
-that is why dry runs exist. preflight signature verification caught it before anything touched production.
+It took only **one runtime** staying on the new version for the job to report success. The rollout could still be in progress on every other machine.
 
-fixed that. dry run passed.
-
-then canary.
-
-then full rollout.
-
-then a separate production convergence API check, because the workflow's own convergence condition was too weak.
-
-## the workflow lied
-
-for `cohort=all`, the runtime OTA publish script exited success after one runtime was stably on the target release.
-
-one.
-
-for an all-cohort rollout.
-
-that is the bug.
-
-the GitHub run was green while the fleet still showed divergent runtimes. later the fleet converged, and the direct production API check showed:
+We kept checking the API directly. Eventually it reported this.
 
 ```text
 converged: 7
@@ -173,72 +60,27 @@ stale: 1
 errors: []
 ```
 
-the rollout ended fine.
+Seven runtimes were now on the target release, and none reported a different version. The system also flagged one stale entry separately.
 
-the proof gate was wrong.
+We filed two tickets. One covered the unreliable signing step. The other asked for the release job to wait for the whole active fleet when we specify `cohort=all`.
 
-we filed two tickets:
+## What reaches my phone
 
-- retry or replace the flaky KMS signing path
-- fix all-cohort convergence so it waits for the active fleet, not one runtime
+Back in April I wrote about [the tests I want agents to pass before I give them more freedom](/posts/proof-gates-not-feature-increments). This rollout gave me a good one. When the release job says it’s finished, can the agent show me which version each machine is running?
 
-this is the line that matters: agents are useful when they show receipts.
+<ThemedImage
+  lightSrc="/diagrams/agents-guiding-agents-light.svg"
+  darkSrc="/diagrams/agents-guiding-agents-dark.svg"
+  alt="Agents guiding agents loop: human operator, maker lane, ops lane, checker, state sink, proof gate, approval, and next loop"
+  className="my-8 rounded-xl border border-zinc-200 dark:border-zinc-800"
+/>
 
-otherwise they produce confident motion.
+For a code change, I’ll often have Claude make the patch and Codex look for another way the bug could happen. For a release, I want the reviewer to check production directly. Hermes keeps track of the results and brings me the decisions that need my approval. The logs, commits, and tickets stay available for anyone who needs to check the reasoning.
 
-confident motion is how slop enters the system.
+I do about 95% of my phone interaction by voice. I like being able to take a walk and talk through a problem, especially when the next thing I need to do is ask someone to try a narrower fix or read back the results of a canary.
 
-## the loop
+That only works if I can ask a follow-up and get an answer I can act on. After this rollout, the question I want answered before I put my phone away is “How many are still running the old version?”
 
-the durable unit is the loop:
-
-```text
-trigger
-context
-hermes orchestration
-lane assignment
-independent checker
-objective gate
-durable state
-human approval for irreversible actions
-```
-
-that is where the engineering leverage is.
-
-the model matters. the prompt matters. the system around them decides whether the work can be trusted.
-
-for this rollout, the fix was not a better prompt.
-
-it was a better proof gate.
-
-## what to copy
-
-if you are building this kind of workflow, start with one repeated task.
-
-give it one orchestrator.
-
-give it one maker lane.
-
-give it one independent checker.
-
-give it one objective gate.
-
-give it one durable state sink.
-
-then run it until it breaks.
-
-when it breaks, ask which role collapsed.
-
-- did the maker review its own work?
-- did the workflow declare success too early?
-- did state live only in chat?
-- did connector auth get assumed instead of checked?
-- did the human approve before there was proof?
-
-those are the real bugs.
-
-fix those and the system gets stronger.
-
-not louder.
-
-stronger.
+<Updated date="2026-12-17T13:40:00-06:00">
+**v1.1** Rebuilt the story around the [rollout](#what-green-meant) and the check that caught an early success signal.
+</Updated>

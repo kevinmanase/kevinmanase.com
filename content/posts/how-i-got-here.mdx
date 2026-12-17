@@ -1,149 +1,64 @@
 ---
-title: "how i got here"
-description: "the ai coding tools i tried, what broke, and where i landed. from copilot to cursor to claude code."
+title: "What the next coding agent learned from my shortcuts"
+description: "After shipping a fragile product, I started paying attention to what a coding agent would learn from the changes I let into the repo."
 date: "2026-01-02"
+created: "2026-01-02"
+updated: "2026-12-17T13:40:00-06:00"
 tags: ["ai", "workflow", "tools", "claude-code", "cursor"]
 published: true
+changelog:
+  - version: "1.1"
+    date: "2026-12-17T13:40:00-06:00"
+    summary: "Traced how the habits I picked up in Cursor shaped the way I use Claude Code."
+  - version: "1"
+    date: "2026-01-02"
+    summary: "First published"
 ---
 
-i've mass produced slop. shipped fragile code. burned tokens on research that went nowhere. this post is about that.. and what i do differently now.
+We shipped a product that was slow and fragile. By then I’d spent months getting faster at writing code with AI, and I thought a better model might help us clean it up.
 
-![trial and error vibes](https://media2.giphy.com/media/v1.Y2lkPTc5MGI3NjExNzkwbG5weWlxMzM0dmI4cDJoOXg0YTJ0ODlubXk2cDkxeHYzMnNjZyZlcD12MV9pbnRlcm5hbF9naWZfYnlfaWQmY3Q9Zw/7wqHurlLBb7O0IezaY/giphy.gif)
+Then I considered what I was asking that model to do. I’d tell it to follow our conventions and point it at a repo full of contradictory examples. Some came from experiments I’d abandoned. Others were shortcuts I’d approved because we were in a hurry. How was it supposed to know which ones to copy?
 
-## the principles (learned the hard way)
+It took me a while to see how we’d gotten there, because every step along the way had felt like an improvement.
 
-before the tools, the mental model.
+## When I still had to write the stub
 
-1. **don't outsource the thinking.** ai amplifies your thinking. or lack thereof.
-2. **bad research leads to bad plans leads to 100 bad lines of code.** invest in getting the plan right.
-3. **context is everything.** better tokens in, better tokens out.
-4. **the job is management now.** there was a sxsw '25 talk about this. engineers are managers. you manage the ai. coding is easy now. thinking and shipping is hard.
+With Copilot I’d write a comment or the beginning of a function and tab through suggestions. It didn’t know much about the rest of the codebase, but by the time I’d written enough to get a good completion, I’d usually worked out what the function needed to do.
 
-on time. on scope. no slop.
+I used ChatGPT and Claude for the questions that didn’t fit inside a function. I could talk through a design or paste in a bug and get a second opinion. As the conversations got longer I spent more and more time ferrying code between the editor and the chat window.
 
-## the experiments
+You can probably see why I was so happy to let an agent loose in the editor.
 
-i tried a lot of things. here's what worked and what didn't.
+## What I left behind in Cursor
 
-### copilot tab model
+I loved Cursor’s tab completion. I could pick a model for the job, give it access to the codebase, and watch it make changes across files. Agent mode made me faster almost immediately.
 
-my first real experience with ai coding. you write comments and stubs, then tab through completions.
+It also let me skip the part where I had to think through the stub. I’d accept a reasonable-looking implementation, ask for another feature, and move on. Switching models made the results harder to predict, and the rules I’d written down didn’t reliably carry through to the edits.
 
-**what worked:** the manual work forces clarity. you have to think the task through before the ai can help. that's a feature not a bug.
+Say you try a new way of organizing a service, decide against it, and leave one example behind. The next agent finds a working example in the exact part of the repo you’ve asked it to change. Of course it copies it. By the third service, your abandoned experiment looks like an architectural decision.
 
-**what broke:** the model was smaller, weaker. no broad context. it could complete a function but didn't know your codebase.
+I’d been treating the repo as the output of one session. It was also the starting point for every session that followed.
 
-### chatgpt and claude (chat interfaces)
+## How much of the work could I hand off?
 
-before the coding tools, just chat. paste code in, get suggestions back.
+I tried Devin because I liked the idea of handing over a task and coming back to finished work. In my experience it was slow, and I still needed to stay involved. I also tried Google’s Spec Kit, which took me through specification, planning, tasks, and implementation. One plan could turn into something like 75 tasks. At a startup I was usually trying to find the five we could get away with.
 
-**what worked:** good for planning, brainstorming, fixing bugs, high level direction.
+Claude Code gave me a place to intervene that suited me better. I could review a plan before any edits, then approve individual changes while I was still learning what to trust it with. It also seemed to follow `CLAUDE.md` more consistently than the rules I’d tried before.
 
-**what broke:** no codebase access. limited context window. you're the copy-paste middleware.
+I remember thinking that Claude knew me. What I’d done was give it a much better way to find out how I wanted to work.
 
-### cursor
+I started treating the top-level `CLAUDE.md` as an index. It could point to a design decision, a story, or an example of our acceptance criteria. More specific instructions lived near the code they applied to. When a question needed a lot of research, I could have a subagent explore it and bring back a summary without filling the main conversation with every file it opened.
 
-this is where productivity went through the roof. and so did technical debt.
+I gave up some flexibility in model choice. When the Anthropic models were having a bad day, I felt it. I was willing to make that trade for the control I had over what went into the next edit.
 
-**what worked:**
-- model picker. use whatever model fits the task.
-- their tab model is probably best in class.
-- agent mode felt like magic at first.
+## The part I still own
 
-**what broke:**
-- the model picker is also a con. llms are unpredictable enough. picking different models for different tasks adds more unpredictability.
-- their rules files (cursor.md, etc) weren't respected well. felt like shouting into the void.
-- lack of guardrails let bad practices run wild.
+I keep thinking about a talk at SXSW in 2025 that described software engineers as managers. It sounded a little grand for what I was doing with a tab key. It makes more sense to me now.
 
-i shipped slop for months. not one bad feature.. months of slop built on slop. we shipped a product like that. it performed poorly. fragile. and the worst part? even when better models and techniques came along, the context was already polluted.
+I decide what’s worth building, what an agent needs to know, and how I’ll check the work. In [the workflow I settled on](/posts/the-system), I ask for [tests up front](/posts/test-first-enforcement) and get [another opinion on the plan](/posts/multi-llm-plan-critique). Before I commit, I [compare the patch to the original request](/posts/vibecheck). When I leave a [handoff](/posts/handoff) for the next session, I explain which decisions we made and why.
 
-### what polluted context looks like
+I still like the feeling of pressing a key and having half the work appear in front of me. Before I accept it, I try to picture the next agent opening that file and thinking, “Oh, this is how we do it here.”
 
-- inconsistent patterns across the codebase
-- stale documentation that says one thing while code does another
-- abandoned experiments that left crumbs everywhere
-- the llm gets confused about what's true
-
-you end up in a hole. the ai is working with bad context, producing more bad code, which becomes more bad context. hard to recover.
-
-### devin
-
-everyone was hyped. give it a task, it goes and does it autonomously.
-
-**what worked:** the vision makes sense. as an investor, i'd invest.
-
-**what broke:** slow. human in the loop is still very much required. maybe someday, not today.
-
-### google spec-kit
-
-four step workflow: specify, plan, tasks, implement.
-
-**what worked:** thorough. very thorough.
-
-**what broke:** too thorough. it would generate like 75 tasks. that's fine for mature codebases with well-defined features. but startups need narrow scope. it wanted to be perfect and that was counterproductive.
-
-### claude code
-
-tried it once. never looked back.
-
-**what worked:**
-- felt in control. there's a manual acceptance mode for each edit. micro approvals. you're in charge.
-- CLAUDE.md is respected. it actually reads it. felt like claude knew me. knew my patterns. hard to explain but the vibe was right.
-- subagents. parallel work without burning your main context on research. huge unlock.
-- plan mode keeps you on track. the planning and implementation are separate. cleaner.
-- sonnet and opus were the flagship models, and claude code is the harness built by the same team. why use anything else.
-
-**what broke:** you're locked to anthropic models. some days performance dips and you just have to wait it out.
-
-but the tradeoff is worth it.
-
-```mermaid
-flowchart LR
-    A["copilot"] --> B["chatgpt/claude"]
-    B --> C["cursor"]
-    C --> D["slop era"]
-    D --> E["claude code"]
-    E --> F["where i am now"]
-```
-
-## why claude code felt different
-
-the "claude knew me" thing is hard to articulate. but here's what's concrete:
-
-**progressive disclosure.** CLAUDE.md used to need to be long. now you can slice it per domain. subfolder claude.md files. index things, don't dump them. point to your ADRs, your stories, your acceptance criteria format. claude only reads what's relevant when it's relevant.
-
-**subagents preserve context.** research burns tokens. if you let the main session explore your codebase, you're filling the context window with stuff that might not matter. subagents run in separate context. they report back summaries. your main window stays clean.
-
-**the harness matters.** same model in cursor vs claude code behaves differently. the tooling, the prompts, the structure around the model. it matters more than people think.
-
-## the identity shift
-
-there was a talk at sxsw '25. the thesis: software engineers are managers now.
-
-i think about this a lot.
-
-your job isn't to write code. your job is to manage agents that write code. could be one agent, could be four. the skill is managing the work.
-
-coding is boring now. coding is easy. what's hard is thinking. actually thinking. shipping a product. shipping a vision.
-
-on time. on scope. no slop.
-
-## where i landed
-
-i built [a workflow](/posts/the-system) around this. user stories, acceptance criteria, plan mode, multi-llm critique, test-first enforcement, vibecheck before commit.
-
-it's not perfect. still iterating.
-
-but it's way better than "just prompt it and pray."
-
----
-
-the slop era taught me what not to do. claude code gave me a foundation. the rest is discipline.
-
-## related
-
-- [my ai coding workflow](/posts/the-system) - the full system
-- [multi-llm plan critique](/posts/multi-llm-plan-critique) - gemini + codex reviewing plans
-- [test-first enforcement](/posts/test-first-enforcement) - blocking plans without tests
-- [vibecheck](/posts/vibecheck) - auditing implementation against the plan
-- [handoff](/posts/handoff) - context management across sessions
+<Updated date="2026-12-17T13:40:00-06:00">
+**v1.1** Traced how the habits I picked up in [Cursor](#what-i-left-behind-in-cursor) shaped the way I use Claude Code.
+</Updated>

@@ -80,6 +80,23 @@
   .typed-reveal { animation: none; }
 }
 
+.prose-custom > details {
+  margin-block: 1.25rem;
+}
+
+.prose-custom > details > summary {
+  cursor: pointer;
+  color: var(--blue);
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+  padding-block: 0.25rem;
+}
+
+.prose-custom > details > summary:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
 /* Syntax highlighting for code blocks */
 pre code.hljs {
   display: block;

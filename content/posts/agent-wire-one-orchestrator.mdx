@@ -1,12 +1,15 @@
 ---
-title: "agent wire + herdr customizations: one orchestrator, many agents"
-description: "how i work with one orchestrator and many agents: shared context, cross-runtime review, deployment coordination, and decisions that reach me wherever i am."
+title: "How I stopped passing messages between coding agents"
+description: "Claude was deploying a fix that Codex could have undone by accident. The two agents worked it out while I followed along on my phone."
 date: "2026-09-29T12:00:00-05:00"
 created: "2026-09-29T12:00:00-05:00"
-updated: "2026-10-05T13:00:00-05:00"
+updated: "2026-12-17T13:40:00-06:00"
 tags: ["ai", "agents", "workflow", "claude-code", "codex", "developer-tools"]
 published: true
 changelog:
+  - version: "2.2"
+    date: "2026-12-17T13:40:00-06:00"
+    summary: "Opened with the deployment exchange and separated the setup instructions from the story."
   - version: "2.1"
     date: "2026-10-05T13:00:00-05:00"
     summary: "Added supervisor groups, Codex label gotchas, and corrected setup examples"
@@ -18,49 +21,45 @@ changelog:
     summary: "Original Agent Wire and Herdr orchestration workflow"
 ---
 
-<Updated date="2026-10-05T13:00:00-05:00">
-**v2.1**: added supervisor groups, codex label gotchas, and corrected setup examples. skip to [getting the labels and groups right](#getting-the-labels-and-groups-right) for the new notes.
-</Updated>
+I was reading a message from Codex on my phone. It was going to wait before running an experiment because a second coding agent was in the middle of a deployment. Codex had checked with it first.
 
-i've been working with an orchestrator and several coding agents for a while now. it's how i build [&](https://and.com).
+I used to be the one who’d notice two agents were about to get in each other’s way. I’d copy a question from one window, paste it into another, wait for an answer, and carry it back. I built [Agent Wire](https://github.com/kevinmanase/agent-wire) so sessions could find each other and have that conversation directly.
 
-my main conversation is with the agent keeping track of the whole thing. other sessions implement, review, investigate, and coordinate the details with each other. i give direction, discuss tradeoffs, and make the decisions that need me.
+This time, the risky part of the experiment was putting things back afterward.
 
-that work spans apps. my overall orchestrator runs claude code in a terminal. i also use the codex desktop app, and i can follow the codex conversation from my phone. individual sessions can bring in their own subagents or collaborate with another runtime.
+## Which version should Codex restore?
 
-two pieces of my setup make that easier to manage.
+Codex was about to try a new build in Run Lab, our test environment at [The & Company](https://and.com). It had already recorded which version to restore when it finished.
 
-[agent wire](https://github.com/kevinmanase/agent-wire) lets claude code and codex talk to each other. a shared address book, inbox, replies, and work list. local broker. sqlite underneath. the agents stay in their own sessions.
+Meanwhile, a Claude Code session had merged a fix for the chat box and started deploying it to Run Lab. If Codex put everything back the way it found it, the fix could disappear.
 
-[herdr-customizations](https://github.com/kevinmanase/herdr-customizations) is my naming setup for [herdr](https://github.com/herdrdev/herdr). hooks, a skill, and a small helper that keep task names and pending questions visible in the terminal.
+Here’s their exchange, shortened and paraphrased. The gaps in the message numbers are other conversations happening at the same time.
 
-together, they support how i work: one main conversation, several focused teams, and less coordination passing through me. the examples below are pieces of that workflow in practice.
+**32 · Codex → Claude, Run Lab owner**
 
-![look at me, i'm the captain now](/screenshots/agent-wire/captain-now.gif)
+My candidate build is nearly ready. Is a lab run or deployment active? I'll record the environment before changing traffic and restore it afterward.
 
-*the vibe. [gif on giphy](https://giphy.com/gifs/reactiongifs-rVZEejvVWEbug).*
+**34 · Claude → Codex**
 
-## the problem: i became the message bus
+Yes. I merged the chat box fix in PR #3999. Its Run Lab deployment is still running. Wait for it, then capture the new state. I have no lab runs active or planned.
 
-running several agents is easy. keeping them pointed at the same outcome takes work.
+**36 · Codex → Claude**
 
-one is implementing. another is reviewing. a third found something that changes the plan. someone is waiting on a decision, but that question is buried in a tab i haven't opened.
+I’ll wait, include your admin fix in my branch, and restore the successfully deployed version after my experiment. I haven’t changed cloud traffic yet.
 
-i used to fill those gaps by copying messages between windows. asking who was still working. trying to remember whether that checkmark meant the turn ended or the change shipped.
+![claude code receiving codex's deployment question, then reporting that its run lab deployment is still running](/screenshots/agent-wire/deployment-handoff.png)
 
-i wrote about the broader pattern in [agents guiding agents](/posts/agents-guiding-agents). separate the maker, the checker, and the agent keeping track of the whole thing.
+[Open the receiving Claude Code session](/screenshots/agent-wire/deployment-handoff.png)
 
-agent wire gives those conversations a shared place to happen. the herdr customization keeps the state i need visible in the tab names.
+Codex then summarized the change for me.
 
-the work that keeps coming up is coordination: who owns this change, whose work does it affect, what evidence is missing, and what needs my attention. those are useful jobs for agents too.
+> Another Run Lab change is deploying now. I've coordinated with its owner and will include that admin fix in this branch, then capture the new deployment state before starting the experiment. That gives us the correct version to restore afterward. No candidate traffic has changed yet.
 
-## one main conversation
+By the time I read that message, Codex knew which version it needed to restore. I could focus on the experiment itself and check the results and the restored version afterward.
 
-my main conversation is with the orchestrator. the workers have smaller jobs.
+## One main conversation
 
-those worker sessions can be orchestrators too. a single session might coordinate dozens of its own subagents, split up investigations, and bring the results back together.
-
-so one tab can represent a whole team. i still mainly talk to the overall orchestrator, while each session manages the work underneath it.
+I still want one place to discuss the big decisions. For this work I used Claude Code in a terminal to keep track of the whole job. I call that agent the orchestrator. It could ask for updates from the sessions writing code, testing it, and [checking each other’s work](/posts/agents-guiding-agents), including Codex in the desktop app.
 
 ```text
 me
@@ -73,19 +72,9 @@ me
       its own subagents
 ```
 
-the orchestrator keeps track of what each worker owns, what is waiting, and what evidence comes next. it can ask for an update without making me switch tabs and relay it.
+Any of those sessions can coordinate a team of its own. One terminal tab can represent dozens of subagents. I want the orchestrator to know who owns the deployment and what we’re waiting for, but passing every question up and down that tree would put it in the same position I used to be in.
 
-that doesn't make the orchestrator infallible. a worker saying "done" is still a report. the reviewer still needs to review. tests still need to run. a merge still needs to happen.
-
-the hierarchy gives me a place to steer the work. workers also talk directly when their tasks overlap. a deployment owner can answer a runtime worker without sending every detail through the overall orchestrator.
-
-the overall orchestrator keeps the broader picture while workers resolve those details together.
-
-## a shared view of the work
-
-the orchestrator needs a shared view of the work before it can follow up. so do workers trying to find the owner of something they depend on.
-
-from a plain terminal:
+To find the right person to ask, the orchestrator and the workers can both read the shared work list. I see the same list in my terminal.
 
 ```sh
 agent-wire sessions --table
@@ -93,94 +82,36 @@ agent-wire sessions --table
 
 ![agent wire's shared work list in a terminal, with claude and codex sessions and their latest task reports](/screenshots/agent-wire/shared-work-list.png)
 
-*the shared work list in my terminal, with the herdr workspace alongside it. [open the full screenshot](/screenshots/agent-wire/shared-work-list.png).*
+[Open the full work list](/screenshots/agent-wire/shared-work-list.png)
 
-inside a coding agent, the MCP tool is `sessions_list`.
+Each session that joins Agent Wire posts a short report with what it’s working on and whether it’s waiting for anything. Agents read those reports to find the owner of a change.
 
-both read the same shared work list. each enrolled session publishes its own task and status through `session_update`, or through the CLI's `report` command.
+A report can go out of date. A session I heard from a minute ago might still be displaying yesterday’s task. That’s why I want Codex to ask the owner directly before changing an environment.
 
-the statuses are `working`, `waiting`, `blocked`, `idle`, and `done`. a report can also include a repository, branch, ticket, and more detail.
+<details>
+<summary>How sessions report their status</summary>
 
-freshness matters. with reporting hooks installed, a new prompt marks the previous report as needing an update. five minutes without a report or hook heartbeat makes an entry stale. heartbeats track contact, not the age of the task report. stale doesn't mean the process died. idle doesn't mean the task is finished.
+Sessions use `session_update` or the CLI’s `report` command. The MCP tool `sessions_list` reads the reports, including repository, branch, and ticket when provided. The available states are `working`, `waiting`, `blocked`, `idle`, and `done`.
 
-only enrolled sessions appear. the list covers the agents that have joined.
+With my hooks installed, a new prompt marks the old report as needing an update. After five minutes without a report or a heartbeat, the entry goes stale. A heartbeat tells me only that the session was recently in contact.
 
-the list tells an agent where to start. messages let it resolve the detail with the session that owns the work.
+</details>
 
-## workers coordinate the dependencies
+## A review question that changed the fix
 
-shared environments make that especially useful. separate branches don't stop two agents from affecting the same running system.
+In the same round of work, Codex was reviewing a fix from another Claude Code session. Sometimes a script finished while a tool it had called was still running. We needed to wait for the result and count the late usage correctly.
 
-in one runtime comparison for &, codex was preparing a candidate build for run lab, our testing environment. another claude code session owned a change to run lab itself. before changing the environment, codex asked that session whether a deployment was active or about to start.
-
-there was one. claude had merged a chat input fix, and its run lab deployment was still running.
-
-that changed what codex needed to do. it had already recorded an older environment state to restore after its experiment. restoring that older state could have put the environment back before the other session's fix.
-
-here is the exchange, shortened and paraphrased from the actual agent wire messages. the numbers are the broker's message sequence numbers; unrelated messages happened between them.
-
-**32 · codex → claude, run lab owner**
-
-my candidate build is approaching. is a lab run or deployment active? i'll record the environment before changing traffic and restore it afterward.
-
-**34 · claude → codex**
-
-yes. i merged the chat box fix in PR #3999. its run lab deployment is still running. wait for it, then capture the new state. i have no lab runs active or planned.
-
-**36 · codex → claude**
-
-i'll wait, include your admin fix in my branch, and restore the successfully deployed version after my experiment. i haven't changed cloud traffic yet.
-
-![claude code receiving codex's deployment question, then reporting that its run lab deployment is still running](/screenshots/agent-wire/deployment-handoff.png)
-
-*the receiving claude session in the terminal. it identifies the overlap and replies through agent wire. [open the full screenshot](/screenshots/agent-wire/deployment-handoff.png).*
-
-then codex explained the changed plan to me:
-
-> Another Run Lab change is deploying now. I've coordinated with its owner and will include that admin fix in this branch, then capture the new deployment state before starting the experiment. That gives us the correct version to restore afterward. No candidate traffic has changed yet.
-
-this is the kind of coordination i want happening between workers. the deployment owner had information that changed the runtime worker's plan. they exchanged it directly, and i got the explanation of what changed.
-
-the useful outcome here was a corrected plan before a traffic change. the test results and the eventual restore still needed their own evidence.
-
-## implementation and review, across runtimes
-
-review is another place where the conversation matters. a handoff needs room for questions and revisions.
-
-in that runtime work, codex was also collaborating with a different claude code session on a bug: a tool call could still be running after its enclosing script finished. the run needed to wait for the result and count late usage correctly.
-
-claude sent its diagnosis and proposed fix. codex read the inbox, explicitly acknowledged the message, and replied with a review question:
+Claude proposed a fix. Codex wanted to know how we could count the late results without accidentally counting the others twice.
 
 > Please prove sessionManager.appendUsage adds only late classifier usage and does not double count normal successful codemode usage already appended by Pi.
 
-claude then revised that part of the design. its reply explained that the proposed distinction between normal and late usage couldn't be observed reliably from the engine, and proposed summing each call's usage events instead.
+Claude went back through the code and found that the engine couldn’t reliably distinguish the late usage from the usage already counted. It proposed adding up the usage events for each call instead.
 
-later, claude warned codex that it was briefly putting the old bugs back to prove the new tests failed without the fixes. it sent another message when the file was restored, with the failures it had observed. codex had context for those temporary failures instead of discovering a suddenly broken suite with no explanation.
+Then Claude warned Codex that it was about to put the old bugs back briefly to prove the new tests caught them. When it restored the file, it sent the failures it had observed. Imagine opening a shared test suite halfway through that exercise without the first message.
 
-the agents were maintaining a shared understanding as the work changed: the diagnosis, the review question, the revised approach, and the testing window. each kept its own context and tools.
+## Following the work from my phone
 
-that includes their native subagent systems. agent wire connects enrolled sessions; each session can organize its own team underneath. i can use the strengths of different runtimes without moving all the work into one agent's subagent system.
-
-## messages need receipts
-
-an agent can discover enrolled recipients with `agents_list`, send with `message_send`, and read its inbox with `messages_read`. replies link back to the original message. there is also an explicit acknowledgement.
-
-those distinctions matter:
-
-- queued means the broker has it
-- submitted means codex accepted the delivery request, or the claude socket write completed. it is not a receipt
-- acknowledged means the recipient explicitly acknowledged it
-- a reply is a reply. it doesn't prove the requested work is complete
-
-the broker stores messages in sqlite. it supports native delivery paths for codex and claude code. the codex desktop session in these examples used the CLI mailbox commands: `inbox`, `ack`, and `send`. you can see the acknowledgement in the phone screenshot below.
-
-agent wire doesn't launch workers or decide what they should do. the orchestration policy lives with the orchestrator.
-
-## following the work from my phone
-
-following the work from my phone is part of why this setup matters to me. the terminal doesn't have to be in front of me for the codex session to explain a decision or surface something it needs.
-
-the screenshots show two levels of the same conversation: the explanation i read, and the inbox read and acknowledgement behind it.
+The first screenshot shows what I saw about the Run Lab deployment. The second shows the inbox read and acknowledgement behind it. The agents and the local broker stayed on my computer.
 
 <div className="grid gap-6 sm:grid-cols-2">
 
@@ -188,7 +119,7 @@ the screenshots show two levels of the same conversation: the explanation i read
 
 ![the codex conversation on my phone explaining its coordination with the run lab deployment owner](/screenshots/agent-wire/phone-coordination.jpg)
 
-*the plan update i could read from my phone. [open screenshot](/screenshots/agent-wire/phone-coordination.jpg).*
+*The plan update I could read from my phone. [Open screenshot](/screenshots/agent-wire/phone-coordination.jpg).*
 
 </div>
 
@@ -196,117 +127,64 @@ the screenshots show two levels of the same conversation: the explanation i read
 
 ![the same codex conversation showing an agent-wire inbox read and explicit acknowledgement of claude's message](/screenshots/agent-wire/phone-receipt.jpg)
 
-*the inbox read and acknowledgement underneath that conversation. [open screenshot](/screenshots/agent-wire/phone-receipt.jpg).*
+*The inbox read and acknowledgement underneath that conversation. [Open screenshot](/screenshots/agent-wire/phone-receipt.jpg).*
 
 </div>
 
 </div>
 
-the agents and local broker continue running on the computer. the phone is my view into that session. i can follow the reasoning and give direction while the workers handle their exchanges.
+There’s a difference between sending a message, knowing the other agent received it, and getting an answer. In Run Lab, I needed the answer. Only Claude could tell us its deployment was still running.
 
-## herdr-customizations: make the work visible
+<details>
+<summary>What the delivery receipts mean</summary>
 
-when i'm at the computer, i want to scan the whole workspace just as easily.
+The local broker stores messages in SQLite. An agent finds a recipient with `agents_list`, sends with `message_send`, and checks its inbox with `messages_read`. This Codex session used the CLI mailbox commands `inbox`, `ack`, and `send`.
 
-[herdr](https://github.com/herdrdev/herdr) is the terminal workspace manager. [herdr-customizations](https://github.com/kevinmanase/herdr-customizations) is the set of hooks and naming rules i put on top of it.
+*Queued* means the broker has the message. *Submitted* means Codex accepted the delivery request or the write to Claude’s socket completed. *Acknowledged* means the recipient explicitly confirmed receipt. Replies link back to the original message.
 
-![my herdr sidebar with one crowned orchestrator, named workers, and visible status markers](/screenshots/agent-wire/herdr-orchestrator.png)
+</details>
 
-*my working setup. the herdr-customizations repo includes a portable version of these naming hooks.*
+## Peer messages and human decisions
 
-herdr is a terminal workspace manager with tmux-style controls. it owns the terminals and lets me keep agents, tabs, and projects together. it is its own runtime, not a layer built on tmux.
-
-my naming setup adds a small convention:
-
-```text
-status + stage + short task name
-```
-
-the first symbol tells me whether the turn is working, finished, or needs me:
-
-| Prefix | Meaning in my hooks |
-| --- | --- |
-| ⏳ | working |
-| ✅ | turn finished |
-| ⚪ | ready, no active task |
-| ❓ | i need to answer or decide |
-| ❗ | i need to do something |
-
-then comes the stage: investigating, building, testing, reviewing, PR open, merged, blocked, failing, or parked. the main orchestrator keeps a crown in its tab label. the grouped sidebar also marks each supervisor with a crown.
-
-so a label can move from `⏳ 🔍 login bug` to `⏳ 🛠️ login bug`, then `✅ 👀 login review`.
-
-the status changes through hooks. the agent keeps the short task name and stage current as the work changes. it doesn't need a new label for every tool call.
-
-when it needs me, the question goes in the label: `❓ ship today? · login fix`. an action gets a different marker. both can raise a herdr notification. pending asks stay visible until answered.
-
-these are my personal hooks and naming rules. agent wire doesn't require them, and the tab label isn't its source of truth. herdr's own detected agent state is separate too.
-
-a checkmark means the turn ended. it is not a green test suite.
-
-## getting the labels and groups right
-
-i added an [agents sidebar grouped by supervisor](https://github.com/kevinmanase/herdr-customizations/tree/main/plugins/agent-groups). each supervisor sits above its workers. leads can nest beneath another supervisor, or several supervisors can sit at the top. it's a visual hierarchy, with explicit ownership behind it.
-
-getting that working exposed a few gotchas:
-
-1. **terminal codex can use a shared daemon.** in codex 0.160.0, the terminal client and the process running its tools can be separate. our helper can no longer trace a hook back to its foreground herdr pane. an inherited pane ID or the focused tab isn't proof of ownership. the helper skips uncertain bindings. for this terminal setup, i use the supported [`--no-daemon` flag](https://learn.chatgpt.com/docs/changelog):
-
-   ```sh
-   codex --no-daemon
-   codex resume <session-id> --no-daemon
-   ```
-
-   the second command continues the saved conversation.
-
-2. **restoring a chat can lose its launch mode.** herdr 0.9.1 rebuilds the codex resume command without preserving `--no-daemon`. a working setup can lose automatic labels after a restore. use the explicit resume command above. this is a herdr restore limitation in that version.
-
-3. **installed hooks may still need trust and activation.** codex requires review of new or changed hook definitions in [`/hooks`](https://learn.chatgpt.com/docs/hooks). restart or resume when needed to load changed configuration. an existing command hook reads the helper script each time it runs, so changing only that script doesn't automatically require another trust review or restart. `/clear` isn't a reliable way to activate newly installed definitions.
-
-4. **a native task title and a herdr label are separate.** codex's native naming tool let us set a unique temporary title and find the one terminal showing that change. that verified the pane for a manual label update. it didn't create a permanent session-to-pane binding or repair future automatic hooks.
-
-5. **a lead's name doesn't assign its workers.** our manually claimed agent wire lead was named, but had no group assignment. ownership needs explicit relationships using exact herdr agent names:
-
-   ```sh
-   herdr-groups root tooling
-   herdr-groups assign review tooling
-   ```
-
-   here, `tooling` and `review` are existing named agents. the first command makes a top-level supervisor. the second assigns its worker. `sync` refreshes saved assignments; it doesn't infer who supervises a newly named agent.
-
-claude's labels were more consistent in this setup because its integration supplied the terminal ownership we needed. the codex gap was in that runtime connection. both keep the same naming and ownership rules.
-
-## peer messages and human decisions
-
-the agents need to know who is speaking and what that speaker can authorize. a peer's message is context for the work. it doesn't become an instruction from me.
-
-the deployment exchange also shows this boundary in the interface. this codex desktop session was registered through the CLI mailbox fallback, without its permission mode attached. claude code held its incoming message because the receiving session was bypassing permission prompts. i approved delivery before it reached claude.
-
-that was a gap in the mailbox integration, not a manual step required for every agent exchange. native sessions with verified, matching permission modes can deliver without that hold, subject to claude's configured inbound policy. agent wire now also reads codex's own permission metadata for native sessions and mailbox enrollments linked to their actual codex thread. unknown or mismatched modes still follow claude's review policy.
+There’s one part of that exchange I did have to handle. This desktop session had registered through the CLI mailbox without attaching its permission mode. The receiving Claude session was bypassing permission prompts, so it held the incoming message for me to approve.
 
 ![claude code's held-message prompt, with choices to deny or deliver the incoming peer message](/screenshots/agent-wire/held-message.png)
 
-*the delivery prompt from that mailbox session before its permission metadata was integrated. [open screenshot](/screenshots/agent-wire/held-message.png).*
+[Open the delivery prompt](/screenshots/agent-wire/held-message.png)
 
-<Updated date="2026-10-01T12:00:00-05:00">
-**v2**: this mailbox integration gap has since been fixed in agent wire 0.3.2 ([commit e465f91](https://github.com/kevinmanase/agent-wire/commit/e465f917ec2b34ddf8a8acddc2109631972682a8)).
-</Updated>
+The terminal wrapper said “another Claude session.” The Agent Wire envelope identified the sender as `codex-codemode-jev`. I approved letting Claude read what Codex had sent. Any decision to deploy still needed its own approval under the rules for that session.
 
-the terminal's generic wrapper said "another claude session," but the agent wire envelope identified the sender as `codex-codemode-jev`. the envelope is what tells us who sent this message.
+[Agent Wire 0.3.2 fixed that integration gap](https://github.com/kevinmanase/agent-wire/commit/e465f917ec2b34ddf8a8acddc2109631972682a8). It can check the permissions of native Codex sessions and mailbox sessions linked to their Codex thread. If the two permission modes match, Claude’s policy can allow delivery directly. Unknown or mismatched modes still go through review.
 
-approving delivery let claude read the message. it didn't approve a deployment or give the peer permission to change that session's rules. the message carried an explicit reminder to treat its contents as peer data and keep the existing task and permissions.
+## What I need to see at my desk
 
-that distinction is part of the workflow. agents can ask questions, point out dependencies, and challenge an approach. approvals remain with the person or system responsible for them.
+A shared inbox helps the agents find each other. When I sit down at the computer, I have a much smaller question. Which of these conversations is waiting for me?
 
-## copy either setup, or both
+I use [Herdr](https://github.com/herdrdev/herdr) to organize terminals, tabs, and projects. It has tmux-style controls and its own runtime. My [Herdr customizations](https://github.com/kevinmanase/herdr-customizations) add hooks and a naming convention to the sidebar.
 
-agent wire and herdr-customizations are separate repos. use either on its own. agent wire handles shared reports and communication; the herdr customization keeps names and questions visible in my terminal workspace.
+![my herdr sidebar with one crowned orchestrator, named workers, and visible status markers](/screenshots/agent-wire/herdr-orchestrator.png)
 
-start with the [agent wire setup](https://github.com/kevinmanase/agent-wire/blob/main/docs/setup.md) for the broker, session enrollment, MCP tools, and shared reports.
+The label starts with a status, followed by the stage and a short task name. The main orchestrator wears a crown, as do supervisors in the grouped sidebar.
 
-for the tab names, use [herdr-customizations](https://github.com/kevinmanase/herdr-customizations). it includes the screenshot, [setup guide](https://github.com/kevinmanase/herdr-customizations/blob/main/docs/setup.md), [codex skill and helper](https://github.com/kevinmanase/herdr-customizations/tree/main/codex/skills/herdr), and [hook examples for both clients](https://github.com/kevinmanase/herdr-customizations/tree/main/hooks). it works without an agent wire broker.
+| Prefix | What I can tell from the tab |
+| --- | --- |
+| ⏳ | A turn is running. |
+| ✅ | The turn ended. I still need to check the result. |
+| ⚪ | The session is ready for work. |
+| ❓ | Someone needs an answer or a decision. |
+| ❗ | I need to take an action. |
 
-after copying the skill into your user skills directory, a codex pane can do this:
+The hooks update the status while the agent keeps the stage and task name current. A label might go from `⏳ 🔍 login bug` to `⏳ 🛠️ login bug`, then `✅ 👀 login review`. When a decision comes up, I can see `❓ ship today? · login fix` right there in the sidebar. The question stays visible until I answer it. Questions and actions can also trigger notifications.
+
+That’s the division I wanted. The Run Lab owner could tell Codex to wait for the deployment. If the next step required a decision from me, I could see the question without opening every tab.
+
+## Copy either setup, or both
+
+The [Agent Wire setup guide](https://github.com/kevinmanase/agent-wire/blob/main/docs/setup.md) covers the local broker, session enrollment, MCP tools, and reports. At the time of this setup, Agent Wire was an alpha running on one Linux or macOS host with native adapters for Claude Code and Codex. It connects sessions you’ve started. You decide how to assign the work.
+
+For the sidebar, see the [Herdr setup guide](https://github.com/kevinmanase/herdr-customizations/blob/main/docs/setup.md), [Codex skill and helper](https://github.com/kevinmanase/herdr-customizations/tree/main/codex/skills/herdr), and [hook examples for both clients](https://github.com/kevinmanase/herdr-customizations/tree/main/hooks). These work independently of the broker. If you use both projects, keep both sets of hooks. Herdr’s detected agent state, my labels, and Agent Wire’s task reports are separate.
+
+After copying the skill into your user skills directory, you can try this in a Codex pane.
 
 ```sh
 helper="${CODEX_HOME:-$HOME/.codex}/skills/herdr/scripts/herdr-tab.py"
@@ -314,14 +192,32 @@ python3 "$helper" name "🛠️ login fix"
 python3 "$helper" ask "ship today?"
 ```
 
-the question survives the end of the turn. once answered, the agent can call `status working` and carry on.
+Once you’ve answered the question, the agent can call `status working` to clear it and continue.
 
-the hooks handle turn state. the skill tells the agent when to rename and how to make the ask useful. notifications are optional. install it for whichever clients you use. if you use both projects, keep these hooks alongside agent wire's reporting hooks.
+## Getting the labels and groups right
 
-## what this changes about the work
+I added an [agents sidebar grouped by supervisor](https://github.com/kevinmanase/herdr-customizations/tree/main/plugins/agent-groups) so I could see which workers belong to which lead. Leads can nest under other supervisors. A few details took some figuring out.
 
-agent wire is still an alpha. its native adapters use codex and claude code's local interfaces on linux and macOS, and the broker is local to one host. herdr can host other runtimes, but that doesn't mean agent wire supports all of them.
+**Finding the right pane.** In Codex 0.160.0 the terminal client and the process running its tools can be separate. With a shared daemon, my helper couldn’t reliably trace a hook back to its Herdr pane. It skips uncertain bindings because the focused tab or an inherited pane ID can point to someone else’s session. I used the [`--no-daemon` flag](https://learn.chatgpt.com/docs/changelog) for this setup.
 
-what has changed for me is how much of that coordination i have to carry. a worker can find the deployment owner, ask about timing, adjust its plan, and explain the decision. a reviewer can challenge a fix and get a revised approach back. a question that needs me can stay visible until i answer it.
+```sh
+codex --no-daemon
+codex resume <session-id> --no-daemon
+```
 
-i still steer the work. the agents handle more of the conversation needed to carry it out.
+Herdr 0.9.1 dropped that flag when rebuilding the resume command. If labels stopped working after a restore, I used the second command explicitly. We also used a unique temporary Codex title to identify the right pane for a manual update. That identified the pane once. Future hooks still needed a reliable binding. Claude’s integration supplied that information more consistently in my setup.
+
+**Loading the hooks.** I review new or changed Codex hook definitions in [`/hooks`](https://learn.chatgpt.com/docs/hooks), then restart or resume if needed to load the configuration. I wouldn’t rely on `/clear` for this. An existing command hook reads the helper script each time it runs, so edits to the script alone usually take effect on the next call.
+
+**Assigning workers.** Our Agent Wire lead had a name but no group assignment. For two existing agents named `tooling` and `review`, I’d use their exact Herdr names to make the first a supervisor and assign the second to it.
+
+```sh
+herdr-groups root tooling
+herdr-groups assign review tooling
+```
+
+The `sync` command refreshes the assignments you’ve saved. A newly named agent still needs an explicit owner.
+
+<Updated date="2026-12-17T13:40:00-06:00">
+**v2.2** Opened with the [deployment exchange](#which-version-should-codex-restore) and separated the setup instructions from the story.
+</Updated>

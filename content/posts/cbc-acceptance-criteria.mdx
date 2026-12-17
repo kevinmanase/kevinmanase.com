@@ -1,79 +1,47 @@
 ---
-title: "context-behavior-constraint: acceptance criteria that work"
-description: "a format for writing acceptance criteria that maps directly to tests. inspired by gherkin, but less verbose and more llm-friendly."
+title: "How I turn a user story into tests"
+description: "A ranking test can pass even when a reader sees the wrong explanation. Here’s how I write down what the test has to prove."
 date: "2026-01-20"
+created: "2026-01-20"
+updated: "2026-12-17T13:40:00-06:00"
 tags: ["testing", "engineering", "ai", "workflow"]
 published: true
+changelog:
+  - version: "1.1"
+    date: "2026-12-17T13:40:00-06:00"
+    summary: "Carried the ranking example from a user expectation through the test and its edge case."
+  - version: "1"
+    date: "2026-01-20"
+    summary: "First published"
 ---
 
-a colleague introduced me to gherkin (given/when/then) and i liked the idea but wasn't a fan of the execution. too verbose. mixes setup with inputs. no place for edge cases.
+Dan loves Franklin’s. Our app knows this because he gave the restaurant a score of 90. When he opens his Austin barbecue collection, Franklin’s gets a 90. The test passes.
 
-but here's the real issue: gherkin was designed for product, design, and engineering to align. it wasn't designed for ai agents. i had to test whether llms could even parse it reliably.. and the answer was "barely."
+There’s one problem. The app could tell Dan that Franklin’s ranked highly because his friends liked it, and that test would still pass.
 
-so i made my own format. **context-behavior-constraint (CBC)**. structured for humans and machines.
+I kept losing details like this between writing a user story and asking an agent to implement it. Now I spell out three things for this story. The score should be 90, the calculation should credit Dan’s own preference, and the explanation he sees should say “You love this (90).” Each promise gets a separate check.
 
-![testing structure](https://media.giphy.com/media/3o7btNa0RUYa5E7iiQ/giphy.gif)
+## The ranking example
 
-## the problem with common formats
+A colleague introduced me to Gherkin, a way to describe a feature by walking through what’s already true, what the user does, and what should happen next. I liked the order.
 
-| format | what's wrong |
-|--------|--------------|
-| prose | ambiguous, buries edge cases, hard for llms to parse |
-| gherkin | verbose, no constraint section, "should" language |
-| checklists | no structure, can't tell setup from outcome |
-| user stories | "as a... i want..." is motivation, not behavior |
+<details>
+<summary>See the original Given, When, Then example</summary>
 
-the insight: tests have a natural structure. **arrange-act-assert**. acceptance criteria should mirror that.
-
-```mermaid
-flowchart LR
-    subgraph AC["Acceptance Criteria"]
-        A[Context] --> B[Behavior] --> C[Constraints]
-    end
-    subgraph Test["Test Code"]
-        D[Arrange] --> E[Act] --> F[Assert]
-    end
-    A -.-> D
-    B -.-> E
-    C -.-> F
+```gherkin
+Given dan has a SIGNALS edge to franklins with strength 90
+And the collection "austin_bbq" contains franklins
+When I call blend_collection with collection_id="austin_bbq" and andee_id="dan"
+Then franklins.score should be 90
+And franklins.score_breakdown.direct_signal should be 90
+And franklins.reasons should include "You love this (90)"
 ```
 
-## the format
+</details>
 
-```markdown
-**context**
-- actor: who/what triggers this behavior
-- preconditions: state that must exist before (test fixtures)
-- inputs: function arguments or request parameters
+When I gave Claude a story like this, it still had to work out which data to create before the test and which values to pass into the function. I also needed somewhere to put the questions that didn’t fit neatly into Dan’s happy experience. What happens if he dislikes a place? Are we changing the rules for items he added himself?
 
-**behavior**
-- when: the trigger action (function call)
-- then: primary expected outcome
-- and: additional outcomes (each becomes an assertion)
-
-**constraints**
-- edge case: boundary condition → expected handling
-- non-goal: explicitly out of scope for this story
-```
-
-that's it. every field maps directly to test code.
-
-## field → test code mapping
-
-| field | purpose | test code |
-|-------|---------|-----------|
-| `actor` | who performs the action | test class name |
-| `preconditions` | state before test | `setUp()`, fixtures |
-| `inputs` | values passed in | function arguments |
-| `when` | the action | function call |
-| `then` | primary assertion | `assert` |
-| `and` | additional assertions | more `assert`s |
-| `edge case` | boundary conditions | separate test methods |
-| `non-goal` | scope boundaries | what NOT to test |
-
-## real example
-
-here's an actual AC from a blend scoring feature:
+I started organizing each story under three headings. I call the format **context, behavior, constraint**, or CBC.
 
 ```markdown
 ### 1. Direct Signal Match
@@ -81,6 +49,7 @@ here's an actual AC from a blend scoring feature:
 **context**
 - actor: blend service
 - preconditions: dan has SIGNALS edge to franklins with strength 90
+- preconditions: the "austin_bbq" collection contains franklins
 - inputs: collection_id="austin_bbq", andee_id="dan"
 
 **behavior**
@@ -94,7 +63,14 @@ here's an actual AC from a blend scoring feature:
 - non-goal: blending items dan created (always show those)
 ```
 
-and the test it generates:
+In the **context** I describe the preference we’ve already stored, then give the IDs for Dan and his collection. The **behavior** spells out what should happen when we rank the restaurants. The **constraints** separate a case we need to test, a negative score, from a rule we’re leaving alone, how to rank items Dan added himself.
+
+## From a story to a test
+
+The test follows the same order. First we store Dan’s preference. Then we call `blend_collection` with the two IDs. Finally we check the score, the calculation, and the words Dan sees.
+
+<details>
+<summary>See how the three checks look in Python</summary>
 
 ```python
 class TestBlendDirectSignalMatch:
@@ -134,56 +110,18 @@ class TestBlendDirectSignalMatch:
         assert result["bad_place"].score == min(r.score for r in result.values())
 ```
 
-notice how the test basically writes itself. each AC field has a home in the test.
+</details>
 
-## why constraints matter
+The shared test setup supplies the collection and its items. Now if Dan’s explanation disappears, the last check in the first test will fail even if his score is still 90.
 
-the `constraints` section is the secret weapon. it captures two things:
+The negative preference gets its own test because it needs a different starting point. If someone asks why I left out the case where Dan added the item himself, I can point to the decision we made in the story.
 
-**edge cases.** boundary conditions that need their own tests. without this, edge cases get buried in prose or forgotten entirely.
+## The template I use
 
-**non-goals.** what's explicitly out of scope. this prevents scope creep. when someone asks "should we also handle X?" you can point to the non-goal and say "not in this story."
+I keep the user story at the top so we remember why anyone wanted this behavior. Then I repeat the three sections for each behavior that needs its own setup.
 
-## why this works for ai coding
-
-when i'm [coding with claude](/posts/the-system), the CBC format makes AC trivially parseable:
-
-```python
-context = parse_section("context")
-preconditions = context["preconditions"]  # direct access
-```
-
-with prose, claude has to infer: "before the test runs, we need to... which means..."
-
-inference = drift. explicit labels = precision.
-
-this ties into my [test-first enforcement](/posts/test-first-enforcement). plans must include test files, and CBC makes those tests obvious to generate.
-
-## why not gherkin?
-
-i tried gherkin. here's the same behavior:
-
-```gherkin
-Given dan has a SIGNALS edge to franklins with strength 90
-And the collection "austin_bbq" contains franklins
-When I call blend_collection with collection_id="austin_bbq" and andee_id="dan"
-Then franklins.score should be 90
-And franklins.score_breakdown.direct_signal should be 90
-And franklins.reasons should include "You love this (90)"
-```
-
-problems:
-- every line needs given/when/then prefix (verbose)
-- no separation between preconditions and inputs
-- no edge case section
-- "should be" is ambiguous (MUST vs SHOULD?)
-- where do non-goals go?
-
-gherkin is fine for documentation. it's not great for test generation.
-
-## template
-
-here's what i use for stories:
+<details>
+<summary>Copy the story template</summary>
 
 ```markdown
 # X.Y Story Title
@@ -234,29 +172,12 @@ As [actor], I [action] so that [outcome].
 - [ ] Edge cases have dedicated tests
 ```
 
-## when to use this
+</details>
 
-**use CBC for:**
-- user stories that need tests
-- bug reports with reproduction steps
-- any behavior spec an llm will implement
+I use this for features and reproducible bugs in [my coding workflow](/posts/the-system). It makes the [test-first planning step](/posts/test-first-enforcement) easier to review. I can read down the acceptance criteria and see whether the proposed tests cover each case.
 
-**don't use CBC for:**
-- design exploration (use prose)
-- api docs (use openapi)
-- architecture decisions (use adrs)
+For an open design question I’d still start with prose. The template earns its keep once I’m ready to make a promise as specific as what Dan will see next to Franklin’s.
 
-## the tradeoff
-
-CBC is more rigid than prose. simple stories still need the full structure. but the payoff is:
-
-- claude can generate tests directly from AC
-- reviewers can scan quickly (labels as anchors)
-- edge cases are explicit, not buried
-- non-goals prevent "while we're at it..." creep
-
-for my [ai coding workflow](/posts/the-system), that tradeoff is worth it every time.
-
----
-
-*thanks to a colleague who introduced me to gherkin. the frustration led to something better.*
+<Updated date="2026-12-17T13:40:00-06:00">
+**v1.1** Carried the [ranking example](#the-ranking-example) from a user expectation through the test and its edge case.
+</Updated>
